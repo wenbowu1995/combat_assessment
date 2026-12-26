@@ -1,0 +1,11 @@
+# local runtime / private data
+tools/
+build/
+tmp/
+.venv/
+__pycache__/
+*.pyc
+*.log
+*.pck
+localization_zhs*/
+.vs/

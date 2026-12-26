@@ -1,0 +1,97 @@
+# Combat Assessment（战损仪表 / WarReport）
+
+《杀戮尖塔 2》（Slay the Spire 2）的游戏内数据工具：**只看数字，不给打法建议。**
+
+- 战前：在地图选节点界面按 F3，按“玩家可见规则”列出下一节点的候选遭遇（中文名），自动用 MCTS 推演全部候选，给出 `胜率 / 中位 / P90`。
+- 战中：进入战斗第一回合时自动在后台记录一份战前预测（用实际遭遇的 `encounter_id`）。
+- 战后：战斗结束（包括死亡/游戏结束画面）自动弹出结算：实际掉血、各候选的胜率/中位/P90/百分位；随后再追加本幕 BOSS 胜率（独立后台请求，不拖住结算）。
+
+需要同时使用 [SpireMentor](https://github.com/tfriedel/spire-mentor) 的 MOD 与本地模拟器。本仓库**不包含** SpireMentor 的源码、权重或游戏本体内容。
+
+## 功能说明
+
+| 界面/时机 | 行为 |
+|---|---|
+| 地图选节点界面，按 **F3** | 显示角色状态；每个下一节点（同类型节点只显示一次）按规则给出候选遭遇；自动在后台推演全部候选并列为四列表格 `遭遇 / 胜率 / 中位 / P90`。`刷新` 按钮重新读状态重算。 |
+| 进入战斗第一回合 | 自动记录本场预测：普通怪 10 起手 / 精英 30 / Boss 50 个不同起手，MCTS。并写入本局的已打历史。 |
+| 离开战斗（胜利/死亡） | 自动结算并弹出面板：`战后：实际掉 x HP（前→后）`，每行 `怪名：胜率 w% · 中位 m · P90 p → 第 q 百分位`。约 4 秒后追加 `本幕BOSS（名字）：胜率 w%`（刚打完的就是本幕 Boss 时不显示，避免“重打已击败 Boss”的误导）。 |
+
+**口径**
+
+- 候选池：当前幕的遭遇池；每幕前 3/2/2 场怪物房从 Weak 池抽，之后从 Normal 池；无放回袋、抽空重装；相邻不重复（目前只排除同名，未接同 tag）。
+- 已打历史：只看**本局种子**的 `fought` 记录（进战斗自动写入）。没记录到的场次候选会偏宽（保守）。
+- MCTS：每步 400 次模拟；`seed 1..N` 是 N 个不同起手；掉血为净值（含 Burning Blood 战后回 6）。
+- 开局带选择类遗物（如赌徒筹码 Gambling Chip）时，目前按“跳过/不弃牌”处理（预测略保守）。
+- 百分位 = 模拟掉血 < 实际 的比例；**越低越好**；结果含起手牌运，不是纯操作评分。
+- 候选来自玩家可见规则 + 本局已打记录，**不读取种子隐藏的预生成队列**。
+
+## 目录结构
+
+```
+projects/sts2/sts2-war-report/    游戏内 MOD（C#）：WarReportMod.cs / WarReport.csproj / WarReport.json
+scripts/sts2-war-report/          war_report.py（候选规则 + MCTS 调用）、war_server.py（8765 HTTP 服务）
+scripts/sts2-war-report/start-war-report.bat / start-workbench-fast.ps1   启动脚本
+scripts/spire-mentor/             SpireMentor 工作台启动包装脚本（start-workbench.bat / .ps1）
+docs/sts2/war-report-ui-text.md   界面文案
+```
+
+## 依赖与准备
+
+本项目是在 Windows 上开发/验证的（游戏 v0.115.0 beta，标准模式）。需要：
+
+1. **游戏本体** Slay the Spire 2（v0.115.0）。
+2. **SpireMentor**（MIT，作者 Thomas Friedel）：按其 README 准备好可用的 `spire-mentor-mod` MOD 与 `sts2-pycli` 工作台环境。
+   本仓库的脚本假设它位于本仓库根目录下的 `tools/spire-mentor/`，且 `tools/spire-mentor/sts2-pycli/.venv` 可用（其中需要能 `import sts2_rs`，即 SpireMentor 的 Rust 模拟器 Python 模块）。
+   这属于 SpireMentor 的安装步骤，不在本仓库内；本仓库不分发它的代码/权重。
+3. **.NET SDK 9**（编译 C# MOD）。
+4. 游戏已订阅/加载的 SpireMentor MOD（WarReport 通过反射调用它的 `SpireMentor.SimStateCopy.BuildState` 读取当前状态；同时它也是游戏内可用模拟的前提）。
+
+### 编译并安装 WarReport MOD
+
+```powershell
+dotnet build projects\sts2\sts2-war-report\WarReport.csproj -c Release `
+  -p:Sts2GameDir="D:\SteamLibrary\steamapps\common\Slay the Spire 2"
+```
+
+构建产物在 `build\sts2-war-report\bin\WarReport.dll`。把 `WarReport.dll` 和
+`projects\sts2\sts2-war-report\WarReport.json` 复制到：
+
+```
+<游戏目录>\mods\WarReport\
+```
+
+### 启动服务
+
+双击或在 PowerShell 运行：
+
+```
+scripts\sts2-war-report\start-war-report.bat
+```
+
+它会依次启动：8077 自动后端（4 个 worker，自动记录，慢但后台）、8078 手动快速后端（12 个 worker，F3 刷新）、8765 WarReport 服务。
+之后启动游戏（或重启游戏加载新的 WarReport.dll）。
+
+> 所有 HTTP 服务只监听 `127.0.0.1`。
+
+### 中文遭遇名（可选）
+
+遭遇中文名读取自 `tools/spire-mentor/sts2-pycli/localization_zhs_v0.115.0/encounters.json`
+（由玩家自己的游戏 PCK 提取，例如 SpireMentor 的 `vendor_localization.py --lang zhs --version v0.115.0`）。
+**这份游戏本地化文本不入库**。没有该文件时遭遇名回退为英文。
+
+## 已知限制
+
+- 只支持 Windows、标准模式、游戏 v0.115.0（引擎版本支持）。
+- 不是一键安装包：需要 SpireMentor 的完整工作台环境与 .venv。
+- 依赖 SpireMentor 的内部反射接口 `SimStateCopy.BuildState` 与其 Python 服务；SpireMentor 缺失或签名变化时会读不到状态。
+- 自动记录只在每 0.5 秒轮询看到 `advice_for=combat_action` 且 `round<=1` 时触发一次；如果整场不到约 0.5 秒，或第一次看到时已是第 2 回合，则该场不记录、不自动结算（下一场恢复）。
+- 如果上一场还在等后台记录完成就进了下一场，上一场未发出的结算会被新一场覆盖（没有补结算队列）。
+- 未接同 tag 不连续规则；未做纯操作评分；牌组评估没有做。
+- 游戏本体、字体、美术等不在仓库内。
+
+## 第三方与许可
+
+- **SpireMentor** — MIT，Copyright (c) 2025-2026 Thomas Friedel（`sts2-pycli` 部分另有 Hao Wu）。仓库：<https://github.com/tfriedel/spire-mentor>。
+  本仓库没有拷贝或再分发它的代码/训练权重；运行时需要用户自行安装它，并遵守其 MIT 许可（保留版权与许可声明）。
+- **Slay the Spire 2** © Mega Crit。游戏本体、DLL、美术、音频、pck 与提取出的游戏文本都不在本仓库内；任何游戏内容不适用 SpireMentor 的 MIT 许可。
+- 本仓库的原创代码（WarReport MOD 与 war_report/war_server 脚本、文档）由作者编写；**本仓库尚未声明自己的开源许可证**。

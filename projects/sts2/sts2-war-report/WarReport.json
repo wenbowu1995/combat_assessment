@@ -1,0 +1,12 @@
+{
+  "id": "WarReport",
+  "name": "战损仪表",
+  "author": "1300910364",
+  "description": "只看数字不看打法：战前按规则候选选遭遇并预测战损（MCTS），战后对照实际。需要本地 WarReport 服务和 Spire Mentor。",
+  "version": "0.1.0",
+  "has_pck": false,
+  "has_dll": true,
+  "dependencies": [],
+  "affects_gameplay": false,
+  "min_game_version": "0.115.0"
+}
