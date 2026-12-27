@@ -22,7 +22,7 @@
 | game_version | 游戏版本 |
 | started_at | 本局首次被记录的时间 |
 | ended_at | 本局结束时间 |
-| outcome | 结局（unknown 未知 / death 死亡 / victory 通关） |
+| outcome | 结局（unknown 未知 / death 死亡 / victory 通关 / abandoned 放弃） |
 | end_floor | 结束时/最后记录的楼层 |
 | end_act | 结束时/最后记录的幕 |
 

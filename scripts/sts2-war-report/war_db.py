@@ -169,6 +169,30 @@ def on_fightstart(st, rec, out):
             conn.close()
     except Exception:
         traceback.print_exc()
+
+
+def end_run(seed, outcome):
+    """Mark the latest still-open run of this seed as death/victory/abandoned."""
+    try:
+        if not seed or outcome not in ("death", "victory", "abandoned"):
+            return None
+        conn = _connect()
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT run_id FROM runs WHERE seed=%s AND outcome='unknown' "
+                        "ORDER BY run_id DESC LIMIT 1", (str(seed),))
+            row = cur.fetchone()
+            if not row:
+                return None
+            run_id = int(row[0])
+            cur.execute("UPDATE runs SET outcome=%s, ended_at=COALESCE(ended_at,%s) WHERE run_id=%s",
+                        (outcome, _now(), run_id))
+            return run_id
+        finally:
+            conn.close()
+    except Exception:
+        traceback.print_exc()
+        return None
         return None
 
 

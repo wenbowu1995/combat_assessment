@@ -42,6 +42,8 @@ namespace WarReport
         private static bool _recordedThisFight;
         private static int _currentFightTurns;
         private static ulong _lastPollMs;
+        private static string _lastRunSeed = "";
+        private static string _runEndReported = "";
         private static bool _dragPressed;
         private static bool _dragDragging;
         private static Vector2 _dragPressPos;
@@ -73,6 +75,14 @@ namespace WarReport
             _inCombat = false;
             _postPending = false;
             _recordedThisFight = false;
+            _currentFightTurns = 0;
+            _runEndReported = "";
+            try
+            {
+                string seed = runState?.Rng?.StringSeed ?? "";
+                if (!string.IsNullOrEmpty(seed)) _lastRunSeed = seed;
+            }
+            catch { }
             try { TryInit("RunStarted"); } catch (Exception ex) { Log.Info("[WarReport] RunStarted: " + ex); }
         }
 
@@ -207,18 +217,25 @@ namespace WarReport
         {
             string err;
             string state = TryGetStateJson(out err);
-            if (state == null) { _inCombat = false; ApplyAsync(); return; }
             string advice = "";
             int round = 0;
             bool hasRun = false;
-            try
+            if (state != null)
             {
-                using var d = JsonDocument.Parse(state);
-                advice = d.RootElement.TryGetProperty("advice_for", out var af) ? (af.GetString() ?? "") : "";
-                round = d.RootElement.TryGetProperty("round", out var rr) && rr.ValueKind == JsonValueKind.Number ? rr.GetInt32() : 0;
-                hasRun = d.RootElement.TryGetProperty("run_state", out _);
+                try
+                {
+                    using var d = JsonDocument.Parse(state);
+                    advice = d.RootElement.TryGetProperty("advice_for", out var af) ? (af.GetString() ?? "") : "";
+                    round = d.RootElement.TryGetProperty("round", out var rr) && rr.ValueKind == JsonValueKind.Number ? rr.GetInt32() : 0;
+                    hasRun = d.RootElement.TryGetProperty("run_state", out _);
+                    string seed = d.RootElement.TryGetProperty("seed", out var sd) && sd.ValueKind == JsonValueKind.String
+                        ? (sd.GetString() ?? "") : "";
+                    if (!string.IsNullOrEmpty(seed)) _lastRunSeed = seed;
+                }
+                catch { ApplyAsync(); return; }
             }
-            catch { ApplyAsync(); return; }
+            CheckRunEnding();
+            if (state == null) { _inCombat = false; ApplyAsync(); return; }
             bool inCombat = advice == "combat_action";
             if (inCombat)
             {
@@ -242,6 +259,54 @@ namespace WarReport
             bool gameOver = advice == "game_over";
             ApplyAsync();
             if (_postPending && (hasRun || gameOver) && !_postInFlight && _recordedThisFight) StartPost(state, gameOver);
+        }
+
+        /// <summary>Victory room / RunManager.IsAbandoned are how SpireMentor tells
+        /// a win or an abandon apart from a death (NGameOverScreen =&gt; game_over).</summary>
+        private static void CheckRunEnding()
+        {
+            try
+            {
+                var mgr = RunManager.Instance;
+                if (mgr == null) return;
+                if (mgr.IsAbandoned)
+                {
+                    ReportRunEnd("abandoned");
+                    return;
+                }
+                var run = mgr.DebugOnlyGetState();
+                if (run == null) return;
+                if (run.CurrentRoom != null && run.CurrentRoom.IsVictoryRoom)
+                {
+                    try
+                    {
+                        string seed = run.Rng?.StringSeed ?? "";
+                        if (!string.IsNullOrEmpty(seed)) _lastRunSeed = seed;
+                    }
+                    catch { }
+                    ReportRunEnd("victory");
+                }
+            }
+            catch { }
+        }
+
+        private static void ReportRunEnd(string outcome)
+        {
+            string seed = _lastRunSeed ?? "";
+            if (string.IsNullOrEmpty(seed)) return;
+            string tag = seed + ":" + outcome;
+            if (_runEndReported == tag) return;
+            _runEndReported = tag;
+            string payload = "{\"seed\":" + JsonSerializer.Serialize(seed) + ",\"outcome\":\"" + outcome + "\"}";
+            Task.Run(() =>
+            {
+                try { Post(Service + "/api/war/runend", payload); }
+                catch (Exception ex)
+                {
+                    Log.Info("[WarReport] runend: " + ex.Message);
+                    if (_runEndReported == tag) _runEndReported = "";
+                }
+            });
         }
 
         private static volatile bool _recInFlight;
@@ -337,7 +402,10 @@ namespace WarReport
             {
                 payload = "{\"actual_turns\":" + actualTurns + ",\"state\":" + st + "}";
             }
-            string bossState = gameOver ? null : st;
+            bool victoryRoom = false;
+            try { victoryRoom = RunManager.Instance?.DebugOnlyGetState()?.CurrentRoom?.IsVictoryRoom == true; } catch { }
+            string bossState = (gameOver || victoryRoom) ? null : st;
+            string bossIdNow = (gameOver || victoryRoom) ? "" : TryGetUpcomingBossId(st);
             long fightId = 0;
             Task.Run(() =>
             {
@@ -363,10 +431,13 @@ namespace WarReport
                             string just = "";
                             if (pd.RootElement.TryGetProperty("candidates", out var pc) && pc.GetArrayLength() > 0)
                                 just = pc[0].TryGetProperty("encounter", out var je) ? (je.GetString() ?? "") : "";
-                            using var sd = JsonDocument.Parse(bossState);
-                            string bid = "";
-                            if (sd.RootElement.TryGetProperty("map", out var mp) && mp.TryGetProperty("boss", out var bb))
-                                bid = bb.TryGetProperty("id", out var bi) ? (bi.GetString() ?? "") : "";
+                            string bid = bossIdNow;
+                            if (string.IsNullOrEmpty(bid))
+                            {
+                                using var sd = JsonDocument.Parse(bossState);
+                                if (sd.RootElement.TryGetProperty("map", out var mp) && mp.TryGetProperty("boss", out var bb))
+                                    bid = bb.TryGetProperty("id", out var bi) ? (bi.GetString() ?? "") : "";
+                            }
                             if (!string.IsNullOrEmpty(just) && just == bid) bossState = null;
                         }
                         catch { }
@@ -393,7 +464,8 @@ namespace WarReport
                     _bossErr = null;
                     try
                     {
-                        string bossPayload = "{\"fight_id\":" + fightId + ",\"state\":" + bossState + "}";
+                        string bossPayload = "{\"fight_id\":" + fightId + ",\"boss_id\":" + JsonSerializer.Serialize(bossIdNow)
+                                             + ",\"state\":" + bossState + "}";
                         string bresp = Post(Service + "/api/war/boss", bossPayload);
                         _bossText = BuildBossText(bresp);
                         _bossOk = true;
@@ -431,6 +503,48 @@ namespace WarReport
                 return me?.Creature?.CurrentHp;
             }
             catch { return null; }
+        }
+
+        /// <summary>Boss id that the next boss fight would use. On an A10 final
+        /// act after the first boss, Act.SecondBossEncounter is the upcoming one.
+        /// Empty when in a victory room / unknown.</summary>
+        private static string TryGetUpcomingBossId(string stateJson)
+        {
+            try
+            {
+                bool awaitingSecond = false;
+                try
+                {
+                    using var sd = JsonDocument.Parse(stateJson);
+                    if (sd.RootElement.TryGetProperty("run_state", out var rs)
+                        && rs.TryGetProperty("awaiting_second_boss", out var ab))
+                        awaitingSecond = ab.ValueKind == JsonValueKind.True;
+                }
+                catch { }
+                var run = RunManager.Instance?.DebugOnlyGetState();
+                if (run == null) return "";
+                try { if (run.CurrentRoom != null && run.CurrentRoom.IsVictoryRoom) return ""; } catch { }
+                object act = null;
+                try { act = run.Act; } catch { }
+                if (act == null) return "";
+                const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+                object enc = null;
+                if (awaitingSecond)
+                {
+                    try { enc = act.GetType().GetProperty("SecondBossEncounter", flags)?.GetValue(act); } catch { }
+                }
+                if (enc == null)
+                {
+                    try { enc = act.GetType().GetProperty("BossEncounter", flags)?.GetValue(act); } catch { }
+                }
+                if (enc == null) return "";
+                object id = null;
+                try { id = enc.GetType().GetProperty("Id", flags)?.GetValue(enc); } catch { }
+                if (id == null) return "";
+                try { return id.GetType().GetProperty("Entry", flags)?.GetValue(id) as string ?? ""; }
+                catch { return ""; }
+            }
+            catch { return ""; }
         }
 
         /// <summary>Background: record the fight-start forecast.</summary>

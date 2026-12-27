@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS runs (
   game_version VARCHAR(16)     NULL COMMENT '游戏版本',
   started_at   DATETIME(3)     NOT NULL COMMENT '本局首次被记录的时间',
   ended_at     DATETIME(3)     NULL COMMENT '本局结束时间',
-  outcome      ENUM('unknown','death','victory') NOT NULL DEFAULT 'unknown' COMMENT '结局（unknown 未知 / death 死亡 / victory 通关）',
+  outcome      ENUM('unknown','death','victory','abandoned') NOT NULL DEFAULT 'unknown' COMMENT '结局（unknown 未知 / death 死亡 / victory 通关 / abandoned 放弃）',
   end_floor    SMALLINT UNSIGNED NULL COMMENT '结束时/最后记录的楼层',
   end_act      SMALLINT UNSIGNED NULL COMMENT '结束时/最后记录的幕',
   PRIMARY KEY (run_id),

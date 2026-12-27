@@ -29,7 +29,8 @@
 - `runs`：每局游戏一行
 - `fights`：每场自动战斗一行 —— 自动预测胜率/中位掉血/P90/模拟平均回合数、实际掉血、百分位、实际回合数；SL 维度 `attempt_no`（第几次尝试）、`is_sl`（是否SL重打）、`retry_of_fight_id`（上次同场的 fight_id）。判定：同一对局、同一层、同一遭遇再次开战 → 第2次起 is_sl=1
 - `fight_cards` / `fight_relics` / `fight_potions`：每场战斗开始时的牌组/遗物/药水快照
-- `boss_checks`：自动结算后计算的本幕 BOSS 胜率
+- `boss_checks`：自动结算后计算的本幕 BOSS 胜率（boss id 取自 `RunState`：`awaiting_second_boss` 时用 `SecondBossEncounter`，否则 `BossEncounter`；失败诊断写 `tmp/sts2-war-report/boss_diag.jsonl`）
+- `runs.outcome`：`death` 被击杀、`victory` 通关（VictoryRoom）、`abandoned` 放弃（`RunManager.IsAbandoned`，覆盖游戏内菜单/主界面放弃）
 
 **只记自动数据；手动 F3/刷新候选不记。** 连接信息读 `%LOCALAPPDATA%\WarReport\db.json`（host/port/user/password/database），Python 需 `PyMySQL`、`cryptography`。
 

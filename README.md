@@ -25,6 +25,9 @@
   - **SL 判定**：同一 `run_id`、同一 act/floor、同一 `encounter_id` 再次开战 → 第 2 次起 `is_sl=1`、`attempt_no` 递增。覆盖读档/回退重开同一场战斗；地图上无战斗的 SL、换了遭遇的重打、SpireMentor 单回合 Ctrl+Z 暂不识别。
 - `fight_cards` / `fight_relics` / `fight_potions`：每场战斗开始时的牌组/遗物/药水快照
 - `boss_checks`：自动结算后的本幕 BOSS 胜率
+- `runs.outcome`：`unknown` 进行中 / `death` 被击杀（game_over 且 HP=0）/ `victory` 通关（VictoryRoom）/ `abandoned` 放弃（游戏内菜单或主界面的放弃，`RunManager.IsAbandoned`）；通关/放弃由 MOD 调 `/api/war/runend` 写入。
+
+**BOSS 胜率**的 boss id 现在优先由 MOD 从游戏 `RunState` 读取：A10 第三幕第一只 BOSS 之后 `awaiting_second_boss=true` 时用 `Act.SecondBossEncounter`（第二只 BOSS），否则用 `Act.BossEncounter`；缺失时再回退到状态里的 `map.boss.id`。若还取不到/请求失败，会把诊断写到 `tmp/sts2-war-report/boss_diag.jsonl` 和 `boss_diag_state.json`。
 
 **手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`。
 

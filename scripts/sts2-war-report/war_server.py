@@ -55,6 +55,32 @@ def _brief(enc, disp, r):
             "turns": r.get("turns"), "wall_s": r.get("wall_s"), "trials": r.get("n")}
 
 
+def _boss_diag(st, body, reason):
+    """Temporary diagnostic for missing/failed act-boss checks."""
+    try:
+        base = W.ROOT / "tmp" / "sts2-war-report"
+        base.mkdir(parents=True, exist_ok=True)
+        mp = st.get("map") if isinstance(st, dict) else None
+        rs = st.get("run_state") if isinstance(st, dict) else None
+        rec = {
+            "when": time.strftime("%Y-%m-%d %H:%M:%S"), "reason": str(reason)[:500],
+            "fight_id": body.get("fight_id"), "boss_id_req": body.get("boss_id"),
+            "advice_for": st.get("advice_for") if isinstance(st, dict) else None,
+            "floor": st.get("floor") if isinstance(st, dict) else None,
+            "act": st.get("act") if isinstance(st, dict) else None,
+            "map_keys": list(mp.keys()) if isinstance(mp, dict) else None,
+            "map_boss": mp.get("boss") if isinstance(mp, dict) else None,
+            "awaiting_second_boss": rs.get("awaiting_second_boss") if isinstance(rs, dict) else None,
+            "is_last_act": rs.get("is_last_act") if isinstance(rs, dict) else None,
+            "state_keys": list(st.keys()) if isinstance(st, dict) else None,
+        }
+        with open(base / "boss_diag.jsonl", "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+        (base / "boss_diag_state.json").write_text(json.dumps(st, ensure_ascii=False)[:400000], encoding="utf-8")
+    except Exception:
+        pass
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -241,22 +267,35 @@ class Handler(BaseHTTPRequestHandler):
                                  "candidates": cands, "fight_id": fight_id_db})
                 return
 
+            if self.path == "/api/war/runend":
+                st = body.get("state") if isinstance(body, dict) else None
+                seed = (body.get("seed") if isinstance(body, dict) else None) or (st.get("seed") if isinstance(st, dict) else None)
+                outcome = str(body.get("outcome") or "")
+                if not seed or outcome not in ("death", "victory", "abandoned"):
+                    self._json(400, {"error": "bad runend"})
+                    return
+                run_id = DB.end_run(seed, outcome)
+                self._json(200, {"ok": bool(run_id), "run_id": run_id, "outcome": outcome})
+                return
+
             if self.path == "/api/war/boss":
                 # Separate request: the post-battle settlement returns at once,
                 # the act-boss win rate is computed afterwards and appended.
                 st = body.get("state", body)
                 fight_id_req = body.get("fight_id")
-                bid = None
+                bid = body.get("boss_id") if isinstance(body, dict) else None
                 try:
                     mp = st.get("map") if isinstance(st, dict) else None
-                    if isinstance(mp, dict) and isinstance(mp.get("boss"), dict):
+                    if not bid and isinstance(mp, dict) and isinstance(mp.get("boss"), dict):
                         bid = mp["boss"].get("id")
                 except Exception:
                     bid = None
                 if not bid:
+                    _boss_diag(st, body, "no_boss_id")
                     self._json(400, {"error": "no boss id"})
                     return
                 if not isinstance(st.get("run_state"), dict):
+                    _boss_diag(st, body, "no_run_state")
                     self._json(400, {"error": "no run_state"})
                     return
                 try:
@@ -276,6 +315,7 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(200, bossres)
                 except Exception as e:
                     traceback.print_exc()
+                    _boss_diag(st, body, "error: " + repr(e))
                     self._json(500, {"error": repr(e)})
                 return
 
