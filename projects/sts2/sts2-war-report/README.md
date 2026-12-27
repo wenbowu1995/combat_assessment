@@ -32,7 +32,7 @@
 - `boss_checks`：自动结算后计算的本幕 BOSS 胜率（boss id 默认用 `map.boss.id`；只有 `awaiting_second_boss=true` 的第二 BOSS 阶段改用 `Act.SecondBossEncounter`；失败诊断写 `tmp/sts2-war-report/boss_diag.jsonl`，MOD 端临时跟踪写 `%LOCALAPPDATA%\WarReport\boss_trace.log`）
 - `runs.outcome`：`death` 被击杀、`victory` 通关（VictoryRoom）、`abandoned` 放弃（`RunManager.IsAbandoned`，覆盖游戏内菜单/主界面放弃）
 
-**只记自动数据；手动 F3/刷新候选不记。** 连接信息读 `%LOCALAPPDATA%\WarReport\db.json`（host/port/user/password/database），Python 需 `PyMySQL`、`cryptography`。
+**兼容性兜底**：模拟器内容表不认识的遗物/药水/卡牌（如 `DOWSING_ROD` 寻龙尺）在推演时会被忽略并打印日志，不会让整场预测失败。**只记自动数据；手动 F3/刷新候选不记。** 连接信息读 `%LOCALAPPDATA%\WarReport\db.json`（host/port/user/password/database），Python 需 `PyMySQL`、`cryptography`。
 
 `scripts/sts2-war-report/views.sql` 提供统计视图：`v_fight_detail`、`v_run_summary`、`v_room_type_stats`、`v_encounter_stats`、`v_sl_fights`、`v_boss_checks`、`v_run_progress`（`mysql ... warreport < views.sql` 导入）。
 

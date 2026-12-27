@@ -29,6 +29,8 @@
 
 **BOSS 胜率**的 boss id：默认沿用状态里的 `map.boss.id`；**仅当 `awaiting_second_boss=true`（A10 终幕第一只 BOSS 已打完）**时由 MOD 从游戏的 `Act.SecondBossEncounter` 取第二只 BOSS 的 id。取不到/请求失败会写 `tmp/sts2-war-report/boss_diag.jsonl` 与 `boss_diag_state.json`；MOD 端临时诊断在 `%LOCALAPPDATA%\WarReport\boss_trace.log`（排查完可删）。
 
+**兼容性兜底**：`build_start_wire` 遇到模拟器内容表不认识的遗物/药水/卡牌（例如 2026-12-27 的 `DOWSING_ROD` 寻龙尺——它只是获得时加一张 `DOWSING` 任务卡，卡本身模拟器认识）会**在本次推演中忽略该项并打印一行日志**，而不是让整场预测 500；其余牌/遗物照常模拟。
+
 **手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`。
 
 `scripts/sts2-war-report/views.sql` 提供 7 个统计视图（导入：`mysql -u warreport -p warreport < scripts/sts2-war-report/views.sql`）：

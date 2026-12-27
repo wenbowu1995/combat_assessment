@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 import urllib.error
@@ -230,10 +231,48 @@ def build_start_wire(character, encounter, ascension, seed, hp, max_hp, deck, re
     """
     import sts2_rs
 
-    cs = sts2_rs.build_scenario_state(
-        seed=int(seed), character=character, deck=list(deck), hp=int(hp), max_hp=int(max_hp),
-        relics=list(relics), encounter=encounter, ascension=int(ascension),
-        potions=list(potions), monsters=None, game_version=game_version)
+    deck = list(deck)
+    relics = list(relics)
+    potions = list(potions)
+    dropped: list[str] = []
+    cs = None
+    # The scenario builder's runtime-id table is older than the live state:
+    # e.g. DOWSING_ROD (a Neow relic that just adds the DOWSING quest card)
+    # is not in it.  Dropping such an entry is far better than failing every
+    # forecast of the run; the real card is still in the deck.
+    for _ in range(96):
+        try:
+            cs = sts2_rs.build_scenario_state(
+                seed=int(seed), character=character, deck=deck, hp=int(hp), max_hp=int(max_hp),
+                relics=relics, encounter=encounter, ascension=int(ascension),
+                potions=potions, monsters=None, game_version=game_version)
+            break
+        except ValueError as ex:
+            msg = str(ex)
+            m = re.search(r'unknown relic id "([^"]+)"', msg)
+            if m and m.group(1) in relics:
+                dropped.append("遗物 " + m.group(1))
+                relics.remove(m.group(1))
+                continue
+            m = re.search(r'unknown potion id "([^"]+)"', msg)
+            if m and m.group(1) in potions:
+                dropped.append("药水 " + m.group(1))
+                potions.remove(m.group(1))
+                continue
+            m = re.search(r'(?:unknown card id|no card spec for) "([^"]+)"', msg)
+            if m:
+                name = m.group(1)
+                hit = next((i for i, c in enumerate(deck)
+                            if c == name or c.split("+")[0].split("@")[0] == name), None)
+                if hit is not None:
+                    dropped.append("卡牌 " + deck[hit])
+                    deck.pop(hit)
+                    continue
+            raise
+    if cs is None:
+        raise RuntimeError("build_scenario_state failed after dropping unsupported ids")
+    if dropped:
+        print("[WarReport] 模拟器不认识，本次预测已忽略: " + ", ".join(dropped), flush=True)
     for _ in range(16):
         sd = sts2_rs.state_to_dict(cs)
         if sd.get("phase") == "PlayerPlayPhase":
