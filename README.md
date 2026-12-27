@@ -27,6 +27,33 @@
 
 **手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`。
 
+### 在另一台机器上准备 MySQL（8.0+）
+
+1. 安装 MySQL Server（本项目实测 8.4.9；需 8.0+，因为用了 `utf8mb4_0900_ai_ci` 排序规则）。
+2. 用 root 登录 mysql，建库建账号：
+   ```sql
+   CREATE DATABASE warreport CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+   CREATE USER 'warreport'@'localhost' IDENTIFIED BY '你的密码';
+   GRANT ALL PRIVILEGES ON warreport.* TO 'warreport'@'localhost';
+   FLUSH PRIVILEGES;
+   ```
+3. 导入表结构（含表、列中文 COMMENT）：
+   ```
+   mysql -u warreport -p warreport < scripts/sts2-war-report/schema.sql
+   ```
+4. 新建 `%LOCALAPPDATA%\WarReport\db.json`（或 `tmp/sts2-war-report/db.json`）：
+   ```json
+   {"host":"127.0.0.1","port":3306,"user":"warreport","password":"你的密码","database":"warreport","charset":"utf8mb4"}
+   ```
+   也可以用环境变量 `WARREPORT_DB_HOST/_PORT/_USER/_PASSWORD/_DATABASE` 覆盖。
+5. 在 sts2-pycli 的 venv 里安装 Python 驱动：
+   ```
+   uv pip install --python tools\spire-mentor\sts2-pycli\.venv\Scripts\python.exe pymysql cryptography
+   ```
+6. 启动 `scripts\sts2-war-report\start-war-report.bat`。写库失败只在服务端打印 traceback，不影响预测/结算显示。
+
+> 写库用的是 **MySQL**（PyMySQL，SQL 里用了 MySQL 的 ENUM / DECIMAL / DATETIME(3) / ON DUPLICATE KEY UPDATE / `utf8mb4_0900_ai_ci`）；换 SQLite 或 PostgreSQL 需要改代码。连接不是 URL，而是 `db.json` 里的 host/port/user/password/database（默认连 `127.0.0.1:3306`）。
+
 
 **口径**
 
