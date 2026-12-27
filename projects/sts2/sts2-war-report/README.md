@@ -32,7 +32,6 @@
 - `boss_checks`：自动结算后计算的本幕 BOSS 胜率
 
 **只记自动数据；手动 F3/刷新候选不记。** 连接信息读 `%LOCALAPPDATA%\WarReport\db.json`（host/port/user/password/database），Python 需 `PyMySQL`、`cryptography`。
-旧的本地文本日志仍在 `%LOCALAPPDATA%\WarReport\logs\`（调试用，手动候选已不再写）；面板「日志文件夹」按钮打开该目录。
 
 ## 规则与口径
 

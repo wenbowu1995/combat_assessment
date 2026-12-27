@@ -27,7 +27,6 @@
 
 **手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`。
 
-旧的本地文本日志仍保留在 `%LOCALAPPDATA%\WarReport\logs\run-<seed>.log/.jsonl` 作调试用（手动候选已不写）；面板「日志文件夹」按钮打开的是这个目录。
 
 **口径**
 
