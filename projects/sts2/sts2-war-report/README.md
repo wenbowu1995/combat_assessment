@@ -22,15 +22,17 @@
    - 游戏结束画面（`advice_for=game_over`）的 state 没有 `run_state`，MOD 会直接从游戏读取玩家当前 HP（死亡=0，通关=剩余 HP）并随请求发送 `hp_now`；死亡时按 HP 归零结算。
 6. 其他界面打开面板会提示“请在地图选节点界面按 F3”。
 
-## 游戏日志（自动记录）
+## 数据记录（MySQL，自动数据）
 
-每局自动写两份文件到 `%LOCALAPPDATA%\WarReport\logs\`：
+自动战斗数据写入 MySQL 数据库 `warreport`，表结构见 `scripts/sts2-war-report/schema.sql`（表和列都带中文 COMMENT，可直接在客户端看到中文名）：
 
-- `run-<seed>.log`：中文可读文本
-- `run-<seed>.jsonl`：结构化 JSON，每行一条
+- `runs`：每局游戏一行
+- `fights`：每场自动战斗一行 —— 自动预测胜率/中位掉血/P90/模拟平均回合数、实际掉血、百分位、实际回合数
+- `fight_cards` / `fight_relics` / `fight_potions`：每场战斗开始时的牌组/遗物/药水快照
+- `boss_checks`：自动结算后计算的本幕 BOSS 胜率
 
-记录类型：`state`（屏幕/层数变化或战斗外数值变化时的状态快照，含 act/floor/advice/HP/金币/牌/遗物/药水数量和 id 列表）、`combat_start`、`forecast`（战前自动预测）、`settlement`（战后自动结算原始响应）、`boss`（本幕 BOSS 胜率）、`candidates`（F3 时候选预测的原始响应+摘要）。
-面板新增「日志文件夹」按钮，直接打开日志目录。日志只在本机。
+**只记自动数据；手动 F3/刷新候选不记。** 连接信息读 `%LOCALAPPDATA%\WarReport\db.json`（host/port/user/password/database），Python 需 `PyMySQL`、`cryptography`。
+旧的本地文本日志仍在 `%LOCALAPPDATA%\WarReport\logs\`（调试用，手动候选已不再写）；面板「日志文件夹」按钮打开该目录。
 
 ## 规则与口径
 

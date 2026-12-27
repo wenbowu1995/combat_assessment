@@ -41,6 +41,7 @@ namespace WarReport
         private static bool _inCombat;
         private static bool _postPending;
         private static bool _recordedThisFight;
+        private static int _currentFightTurns;
         private static ulong _lastPollMs;
         private static bool _dragPressed;
         private static bool _dragDragging;
@@ -396,6 +397,7 @@ namespace WarReport
                     _recordedThisFight = false;
                     _recOk = false;
                     _recDone = false;
+                    _currentFightTurns = Math.Max(1, round);
                     var csData = new Dictionary<string, object>
                     {
                         ["encounter"] = encounterId, ["room_type"] = roomType, ["round"] = round, ["floor"] = stateFloor,
@@ -404,6 +406,7 @@ namespace WarReport
                              "第" + stateFloor + "层 战斗开始：" + encounterId + "（" + roomType + "） 第" + round + "回合");
                     if (round <= 1 && !_recInFlight) StartRecordFight(state);
                 }
+                else if (round > _currentFightTurns) _currentFightTurns = round;
             }
             else if (_inCombat)
             {
@@ -495,21 +498,34 @@ namespace WarReport
             _postText = null;
             _postErr = null;
             string st = state;
-            string payload = st;
+            int actualTurns = Math.Max(1, _currentFightTurns);
+            string payload;
             if (gameOver)
             {
                 // The game_over screen message has no run_state; read the
                 // player's current HP directly (0 on death, remaining on win).
                 int hpNow = Math.Max(0, TryGetCurrentHpFromGame() ?? 0);
-                payload = "{\"hp_now\":" + hpNow + ",\"state\":" + st + "}";
+                payload = "{\"hp_now\":" + hpNow + ",\"game_over\":true,\"actual_turns\":" + actualTurns + ",\"state\":" + st + "}";
+            }
+            else
+            {
+                payload = "{\"actual_turns\":" + actualTurns + ",\"state\":" + st + "}";
             }
             string bossState = gameOver ? null : st;
+            long fightId = 0;
             Task.Run(() =>
             {
                 try
                 {
                     string resp = Post(Service + "/api/war/post", payload);
                     _postText = BuildPostText(resp);
+                    try
+                    {
+                        using var fr = JsonDocument.Parse(resp);
+                        if (fr.RootElement.TryGetProperty("fight_id", out var fi) && fi.ValueKind == JsonValueKind.Number)
+                            fightId = fi.GetInt64();
+                    }
+                    catch { }
                     LogEvent("settlement", resp, "战后结算：" + _postText.Replace("\n", " | "));
                     if (bossState != null)
                     {
@@ -552,7 +568,8 @@ namespace WarReport
                     _bossErr = null;
                     try
                     {
-                        string bresp = Post(Service + "/api/war/boss", bossState);
+                        string bossPayload = "{\"fight_id\":" + fightId + ",\"state\":" + bossState + "}";
+                        string bresp = Post(Service + "/api/war/boss", bossPayload);
                         _bossText = BuildBossText(bresp);
                         _bossOk = true;
                         LogEvent("boss", bresp, _bossText);
@@ -810,7 +827,6 @@ namespace WarReport
                     }
                     _rows.AddChild(grid);
                 }
-                LogEvent("candidates", rd.RootElement.GetRawText(), "候选：" + logSb.ToString());
                 _status.Text = "全部候选已推演（" + Num(rd.RootElement, "wall_s").ToString("0.0") + " 秒）";
             }
             catch (Exception ex)

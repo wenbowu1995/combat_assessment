@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import war_report as W  # noqa: E402
+import war_db as DB  # noqa: E402
 
 TRIALS_FOR = {"Monster": 10, "Elite": 30, "Boss": 50}
 FAST_SIM = "http://127.0.0.1:8078"   # manual F3 refresh uses the fast backend; auto stays on 8077 (4 workers)
@@ -131,6 +132,10 @@ class Handler(BaseHTTPRequestHandler):
                     traceback.print_exc()
                 FIGHT_ACTIVE.parent.mkdir(parents=True, exist_ok=True)
                 FIGHT_ACTIVE.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
+                try:
+                    DB.on_fightstart(st, rec, out)
+                except Exception:
+                    traceback.print_exc()
                 self._json(200, _brief(enc, rec["encounter_display"], out))
                 return
 
@@ -221,14 +226,26 @@ class Handler(BaseHTTPRequestHandler):
                         pass
                 else:
                     W.save_pending(pend)
+                fight_id_db = None
+                try:
+                    if used_fa and group and group[0].get("group_id"):
+                        fight_id_db = DB.on_post(
+                            group[0].get("group_id"), hp_now, actual,
+                            cands[0].get("percentile") if cands else None,
+                            actual_turns=body.get("actual_turns"),
+                            game_over=bool(body.get("game_over")),
+                            act=group[0].get("act"), floor=group[0].get("floor"))
+                except Exception:
+                    traceback.print_exc()
                 self._json(200, {"hp_before": hp_before, "hp_now": hp_now, "actual": actual,
-                                 "candidates": cands})
+                                 "candidates": cands, "fight_id": fight_id_db})
                 return
 
             if self.path == "/api/war/boss":
                 # Separate request: the post-battle settlement returns at once,
                 # the act-boss win rate is computed afterwards and appended.
                 st = body.get("state", body)
+                fight_id_req = body.get("fight_id")
                 bid = None
                 try:
                     mp = st.get("map") if isinstance(st, dict) else None
@@ -248,9 +265,15 @@ class Handler(BaseHTTPRequestHandler):
                         names, _ = W._catalog_names_and_pools(st)
                     except Exception:
                         names = {}
-                    self._json(200, {"id": bid, "display": names.get(bid, bid),
-                                     "win_rate": br.get("win_rate"), "median": br.get("median"),
-                                     "p90": br.get("p90"), "trials": br.get("n")})
+                    bossres = {"id": bid, "display": names.get(bid, bid),
+                               "win_rate": br.get("win_rate"), "median": br.get("median"),
+                               "p90": br.get("p90"), "trials": br.get("n")}
+                    try:
+                        if fight_id_req:
+                            DB.on_boss(int(fight_id_req), bossres)
+                    except Exception:
+                        traceback.print_exc()
+                    self._json(200, bossres)
                 except Exception as e:
                     traceback.print_exc()
                     self._json(500, {"error": repr(e)})

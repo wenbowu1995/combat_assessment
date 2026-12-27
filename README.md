@@ -16,25 +16,18 @@
 | 进入战斗第一回合 | 自动记录本场预测：普通怪 10 起手 / 精英 30 / Boss 50 个不同起手，MCTS。并写入本局的已打历史。 |
 | 离开战斗（胜利/死亡） | 自动结算并弹出面板：`战后：实际掉 x HP（前→后）`，每行 `怪名：胜率 w% · 中位 m · P90 p → 第 q 百分位`。约 4 秒后追加 `本幕BOSS（名字）：胜率 w%`（刚打完的就是本幕 Boss 时不显示，避免“重打已击败 Boss”的误导）。 |
 
-## 游戏日志（自动记录）
+## 数据记录
 
-MOD 在游戏运行期间自动记录日志，按局分文件，存在：
+自动战斗数据写入 MySQL（数据库 `warreport`，表结构见 [`scripts/sts2-war-report/schema.sql`](scripts/sts2-war-report/schema.sql)，表/列均带中文注释）。只记录**自动**数据：
 
-```
-%LOCALAPPDATA%\WarReport\logs\run-<seed>.log     （人看的文本）
-%LOCALAPPDATA%\WarReport\logs\run-<seed>.jsonl   （结构化 JSON，每行一条）
-```
+- `runs`：每局游戏一行
+- `fights`：每场自动战斗一行（自动预测胜率/中位掉血/P90、实际掉血、百分位、实际回合数、模拟平均回合数）
+- `fight_cards` / `fight_relics` / `fight_potions`：每场战斗开始时的牌组/遗物/药水快照
+- `boss_checks`：自动结算后的本幕 BOSS 胜率
 
-记录类型：
+**手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`。
 
-- `state`：屏幕/层数变化，或战斗外 HP/金币/牌数/遗物/药水变化时的状态快照（act、floor、advice、HP、金币、牌/遗物/药水数量；jsonl 里还带牌、遗物、药水的 id 列表）
-- `combat_start`：进入战斗（encounter、room_type、round、floor）
-- `forecast`：进战斗第一回合自动记录的战前预测（胜率/中位/P90 等）
-- `settlement`：战后自动结算（实际掉血、百分位等；原始响应）
-- `boss`：本幕 BOSS 胜率
-- `candidates`：F3 / 刷新 时全部候选的预测结果（原始响应 + 文本摘要）
-
-面板上的「日志文件夹」按钮可直接打开日志目录。日志只在本机，不上传。
+旧的本地文本日志仍保留在 `%LOCALAPPDATA%\WarReport\logs\run-<seed>.log/.jsonl` 作调试用（手动候选已不写）；面板「日志文件夹」按钮打开的是这个目录。
 
 **口径**
 
@@ -50,7 +43,7 @@ MOD 在游戏运行期间自动记录日志，按局分文件，存在：
 
 ```
 projects/sts2/sts2-war-report/    游戏内 MOD（C#）：WarReportMod.cs / WarReport.csproj / WarReport.json
-scripts/sts2-war-report/          war_report.py（候选规则 + MCTS 调用）、war_server.py（8765 HTTP 服务）
+scripts/sts2-war-report/          war_report.py（候选规则 + MCTS 调用）、war_server.py（8765 HTTP 服务）、war_db.py（MySQL 写入）、schema.sql（建表 DDL）
 scripts/sts2-war-report/start-war-report.bat / start-workbench-fast.ps1   启动脚本
 scripts/spire-mentor/             SpireMentor 工作台启动包装脚本（start-workbench.bat / .ps1）
 docs/sts2/war-report-ui-text.md   界面文案
