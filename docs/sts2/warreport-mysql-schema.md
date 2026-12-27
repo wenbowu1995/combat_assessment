@@ -67,6 +67,18 @@
 `boss_check_id`（BOSS胜率记录ID）、`fight_id`（对应战斗ID）、`run_id`（所属对局ID）、`checked_at`（计算时间）、`boss_id`（本幕BOSS ID）、`boss_name`（本幕BOSS中文名）、`trials`（起手数）、`win_rate`（预测胜率）、`median_damage`（预测中位掉血）、`p90_damage`（预测P90掉血）。
 （刚打完本幕BOSS时不算/不记这一条。）
 
+## 视图（已建，脚本 `scripts/sts2-war-report/views.sql`）
+
+- `v_fight_detail`：已结算战斗明细——带 run/seed/角色、`win_pct`（胜率百分数）、`actual_damage`、`median_damage`、`p90_damage`、`percentile`、`actual_turns`、`predicted_turns`、`turns_diff`（实际−预测）、`is_sl`、`sl_label`、`duration_seconds`
+- `v_run_summary`：每局总结——时长、结束幕/层、`settled_fights`、总实际掉血、平均实际掉血、平均胜率、平均百分位、好于/差于中位场数、总实际回合/总预测回合、`sl_count`
+- `v_room_type_stats`：按 `room_type`（Monster/Elite/Boss）汇总
+- `v_encounter_stats`：按遭遇汇总——场次、平均实际/中位/P90 掉血、平均胜率、平均百分位、平均实际/预测回合、SL 次数、死亡场数
+- `v_sl_fights`：SL 重打的场次，带上一场（`retry_of_fight_id`）的 `prev_actual_damage`/`prev_settled_at`
+- `v_boss_checks`：本幕 BOSS 胜率检查，带 `win_pct`、floor、前一场战斗名
+- `v_run_progress`：每场已结算战斗的累计实际掉血（窗口函数，按 fight_id 排序）
+
+用法：`SELECT * FROM v_run_summary;` / `SELECT * FROM v_fight_detail WHERE run_id=1 AND percentile >= 90;`
+
 ## 还能拿到但目前没单独成列的字段
 
 - 战斗预测里还有 `p10`、`max`、每个起手的掉血样本列表 `values`（目前只在 `tmp/sts2-war-report/fight_active.json` 临时文件里，没进 DB）。

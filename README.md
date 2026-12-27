@@ -28,6 +28,9 @@
 
 **手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`。
 
+`scripts/sts2-war-report/views.sql` 提供 7 个统计视图（导入：`mysql -u warreport -p warreport < scripts/sts2-war-report/views.sql`）：
+`v_fight_detail`（每场明细，含 win_pct/turns_diff/sl_label/用时）、`v_run_summary`（每局总结）、`v_room_type_stats`（按 Monster/Elite/Boss）、`v_encounter_stats`（按遭遇）、`v_sl_fights`（SL 重打）、`v_boss_checks`（本幕 BOSS 胜率记录）、`v_run_progress`（累计掉血曲线）。
+
 ### 在另一台机器上准备 MySQL（8.0+）
 
 1. 安装 MySQL Server（本项目实测 8.4.9；需 8.0+，因为用了 `utf8mb4_0900_ai_ci` 排序规则）。

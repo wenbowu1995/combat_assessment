@@ -33,6 +33,8 @@
 
 **只记自动数据；手动 F3/刷新候选不记。** 连接信息读 `%LOCALAPPDATA%\WarReport\db.json`（host/port/user/password/database），Python 需 `PyMySQL`、`cryptography`。
 
+`scripts/sts2-war-report/views.sql` 提供统计视图：`v_fight_detail`、`v_run_summary`、`v_room_type_stats`、`v_encounter_stats`、`v_sl_fights`、`v_boss_checks`、`v_run_progress`（`mysql ... warreport < views.sql` 导入）。
+
 ## 规则与口径
 
 - 候选池：当前幕的遭遇池；前 NUM_WEAK（第1幕3/第2幕2/第3幕2）场怪物房从 Weak 池抽，其余从 Normal 池；**无放回袋、抽空重装**；相邻不重复（目前仅同名，同 tag 未做）。
