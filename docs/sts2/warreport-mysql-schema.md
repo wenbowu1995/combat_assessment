@@ -50,6 +50,13 @@
 | mean_damage | 自动预测平均掉血 |
 | predicted_turns | 自动预测平均回合数（模拟） |
 | percentile | 实际掉血百分位（越低越好） |
+| attempt_no | 本层该遭遇第几次尝试（1=第一次；>1=读档/回退重打） |
+| is_sl | 是否SL重打（同局同层同遭遇再次发生=1） |
+| retry_of_fight_id | 若为SL重打，上一次同类战斗的fight_id |
+
+**SL 判定口径**：同一 `run_id`、同一 `act/floor`、同一 `encounter_id` 再次开战 → `attempt_no` 从 2 起、`is_sl=1`、`retry_of_fight_id` 指向同层同遭遇的上一场 `fight_id`。
+覆盖：战斗中途 Save & Quit → Continue 重打、SpireMentor 的“回退到房间/重打本场”等。
+不覆盖：地图/事件/商店的 SL（没有战斗）、读档后遭遇变了的情况、单回合的 Ctrl+Z 撤销（不会重新开战）。
 
 ### fight_cards / fight_relics / fight_potions — 每场战斗开始时的快照
 - `fight_cards`：`fight_id`、`card_id`（卡牌ID）、`name`（卡牌中文名）、`upgrade_level`（升级等级）、`enchantment`（附魔名称）、`amount`（张数）

@@ -39,10 +39,14 @@ CREATE TABLE IF NOT EXISTS fights (
   mean_damage     DECIMAL(8,2)    NULL COMMENT '自动预测平均掉血',
   predicted_turns DECIMAL(6,2)    NULL COMMENT '自动预测平均回合数（模拟）',
   percentile      TINYINT UNSIGNED NULL COMMENT '实际掉血百分位（越低越好）',
+  attempt_no      SMALLINT UNSIGNED NOT NULL DEFAULT 1 COMMENT '本层该遭遇第几次尝试（1=第一次；>1=读档/回退重打）',
+  is_sl           TINYINT(1) NOT NULL DEFAULT 0 COMMENT '是否SL重打（同局同层同遭遇再次发生=1）',
+  retry_of_fight_id BIGINT UNSIGNED NULL COMMENT '若为SL重打，上一次同类战斗的fight_id',
   PRIMARY KEY (fight_id),
   UNIQUE KEY uq_fights_prediction_key (prediction_key),
   KEY ix_fights_run (run_id),
   KEY ix_fights_encounter (encounter_id),
+  KEY ix_fights_retry (run_id, act, floor, encounter_id),
   CONSTRAINT fk_fights_run FOREIGN KEY (run_id) REFERENCES runs(run_id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='战斗结算：每场自动战斗一行';
 

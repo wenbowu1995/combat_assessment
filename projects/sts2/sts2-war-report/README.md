@@ -27,7 +27,7 @@
 自动战斗数据写入 MySQL 数据库 `warreport`，表结构见 `scripts/sts2-war-report/schema.sql`（表和列都带中文 COMMENT，可直接在客户端看到中文名）：
 
 - `runs`：每局游戏一行
-- `fights`：每场自动战斗一行 —— 自动预测胜率/中位掉血/P90/模拟平均回合数、实际掉血、百分位、实际回合数
+- `fights`：每场自动战斗一行 —— 自动预测胜率/中位掉血/P90/模拟平均回合数、实际掉血、百分位、实际回合数；SL 维度 `attempt_no`（第几次尝试）、`is_sl`（是否SL重打）、`retry_of_fight_id`（上次同场的 fight_id）。判定：同一对局、同一层、同一遭遇再次开战 → 第2次起 is_sl=1
 - `fight_cards` / `fight_relics` / `fight_potions`：每场战斗开始时的牌组/遗物/药水快照
 - `boss_checks`：自动结算后计算的本幕 BOSS 胜率
 

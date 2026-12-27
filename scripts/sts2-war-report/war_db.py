@@ -142,14 +142,26 @@ def on_fightstart(st, rec, out):
                 if ex:
                     return int(ex[0])
             rt = str(st.get("room_type") or rec.get("node_type") or "")
+            # SL detection: the same encounter at the same act/floor in the
+            # same run has already been seen -> loading a save / rewinding the
+            # fight. attempt_no counts retries (1 = first try, >1 = SL).
+            cur.execute(
+                "SELECT fight_id FROM fights WHERE run_id=%s AND act=%s AND floor=%s AND encounter_id=%s "
+                "ORDER BY fight_id",
+                (run_id, st.get("act"), st.get("floor"), enc))
+            prior = [int(r[0]) for r in cur.fetchall()]
+            attempt_no = len(prior) + 1
+            is_sl = 1 if prior else 0
+            retry_of = prior[-1] if prior else None
             cur.execute(
                 "INSERT INTO fights(run_id, prediction_key, started_at, act, floor, room_type, encounter_id, "
-                "encounter_name, hp_before, trials, win_rate, median_damage, p90_damage, mean_damage, predicted_turns) "
-                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                "encounter_name, hp_before, trials, win_rate, median_damage, p90_damage, mean_damage, predicted_turns, "
+                "attempt_no, is_sl, retry_of_fight_id) "
+                "VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (run_id, key or None, _now(), st.get("act"), st.get("floor"), rt, enc,
                  str(rec.get("encounter_display") or enc), rs.get("hp"),
                  int(rec.get("trials") or out.get("n") or 0), out.get("win_rate"), out.get("median"),
-                 out.get("p90"), out.get("mean"), out.get("turns")))
+                 out.get("p90"), out.get("mean"), out.get("turns"), attempt_no, is_sl, retry_of))
             fight_id = int(cur.lastrowid)
             _snapshot_inventory(cur, fight_id, rs)
             return fight_id
