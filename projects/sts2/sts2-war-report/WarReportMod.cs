@@ -475,7 +475,14 @@ namespace WarReport
                                 if (sd.RootElement.TryGetProperty("map", out var mp) && mp.TryGetProperty("boss", out var bb))
                                     bid = bb.TryGetProperty("id", out var bi) ? (bi.GetString() ?? "") : "";
                             }
-                            if (!string.IsNullOrEmpty(just) && just == bid) bossState = null;
+                            // After any Boss fight there is no "next boss" to
+                            // check right now: act transition / final victory.
+                            bool justBoss = just.EndsWith("_BOSS", StringComparison.Ordinal);
+                            // After the first of the two A10 final bosses
+                            // (awaitingSecond) the next boss is real: keep that
+                            // check. After any other boss there is no next boss
+                            // to evaluate (act transition / final victory).
+                            if (!string.IsNullOrEmpty(just) && (just == bid || (justBoss && !awaitingSecond))) bossState = null;
                             BossTrace("  check fight=" + fightId + " just=" + just + " bid=" + bid
                                       + " skip=" + (bossState == null));
                         }

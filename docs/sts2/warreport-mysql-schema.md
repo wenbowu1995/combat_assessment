@@ -76,6 +76,7 @@
 - `v_sl_fights`：SL 重打的场次，带上一场（`retry_of_fight_id`）的 `prev_actual_damage`/`prev_settled_at`
 - `v_boss_checks`：本幕 BOSS 胜率检查，带 `win_pct`、floor、前一场战斗名
 - `v_run_progress`：每场已结算战斗的累计实际掉血（窗口函数，按 fight_id 排序）
+- `v_analysis_cost`：开战预测按房间类型（Monster/Elite/Boss）+ 本幕 BOSS 评估的次数、总起手数、平均起手数
 
 用法：`SELECT * FROM v_run_summary;` / `SELECT * FROM v_fight_detail WHERE run_id=1 AND percentile >= 90;`
 

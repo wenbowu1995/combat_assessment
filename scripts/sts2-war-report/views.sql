@@ -138,3 +138,22 @@ SELECT
   f.actual_turns, f.percentile, f.is_sl
 FROM fights f
 WHERE f.settled_at IS NOT NULL;
+
+-- 8) 自动推演次数/起手数：开战预测（按房间类型） + 本幕 BOSS 评估
+CREATE OR REPLACE VIEW v_analysis_cost AS
+SELECT
+  '开战预测' AS analysis_kind,
+  room_type AS category,
+  COUNT(*) AS analyses,
+  SUM(trials) AS total_starts,
+  ROUND(AVG(trials), 1) AS avg_starts
+FROM fights
+GROUP BY room_type
+UNION ALL
+SELECT
+  '本幕BOSS评估' AS analysis_kind,
+  '结算后' AS category,
+  COUNT(*) AS analyses,
+  COALESCE(SUM(trials), 0) AS total_starts,
+  ROUND(AVG(trials), 1) AS avg_starts
+FROM boss_checks;

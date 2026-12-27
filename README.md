@@ -27,14 +27,14 @@
 - `boss_checks`：自动结算后的本幕 BOSS 胜率
 - `runs.outcome`：`unknown` 进行中 / `death` 被击杀（game_over 且 HP=0）/ `victory` 通关（VictoryRoom）/ `abandoned` 放弃（游戏内菜单或主界面的放弃，`RunManager.IsAbandoned`）；通关/放弃由 MOD 调 `/api/war/runend` 写入。**主界面放弃若发生在重启之后、MOD 还没见过这局的种子**：客户端发空种子 + abandoned，服务端把最新一条 `outcome='unknown'` 的对局标为 abandoned。
 
-**BOSS 胜率**的 boss id：默认沿用状态里的 `map.boss.id`；**仅当 `awaiting_second_boss=true`（A10 终幕第一只 BOSS 已打完）**时由 MOD 从游戏的 `Act.SecondBossEncounter` 取第二只 BOSS 的 id。取不到/请求失败会写 `tmp/sts2-war-report/boss_diag.jsonl` 与 `boss_diag_state.json`；MOD 端临时诊断在 `%LOCALAPPDATA%\WarReport\boss_trace.log`（排查完可删）。
+**BOSS 胜率**的 boss id：默认沿用状态里的 `map.boss.id`；**仅当 `awaiting_second_boss=true`（A10 终幕第一只 BOSS 已打完）**时由 MOD 从游戏的 `Act.SecondBossEncounter` 取第二只 BOSS 的 id。取不到/请求失败会写 `tmp/sts2-war-report/boss_diag.jsonl` 与 `boss_diag_state.json`；MOD 端临时诊断在 `%LOCALAPPDATA%\WarReport\boss_trace.log`（排查完可删）。**本幕 BOSS 评估默认 30 起手**（原 50；环境变量 `WAR_BOSS_TRIALS` 可调，如 20/50）。刚打完 BOSS 后不再马上评估（A10 第一只终幕后对第二只的评估保留；终幕第二只打完/普通幕 BOSS 打完不评估）。各分析的次数/起手数可看 `v_analysis_cost` 视图。
 
 **兼容性兜底**：`build_start_wire` 遇到模拟器内容表不认识的遗物/药水/卡牌（例如 2026-12-27 的 `DOWSING_ROD` 寻龙尺——它只是获得时加一张 `DOWSING` 任务卡，卡本身模拟器认识）会**在本次推演中忽略该项并打印一行日志**，而不是让整场预测 500；其余牌/遗物照常模拟。
 
 **手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`。
 
 `scripts/sts2-war-report/views.sql` 提供 7 个统计视图（导入：`mysql -u warreport -p warreport < scripts/sts2-war-report/views.sql`）：
-`v_fight_detail`（每场明细，含 win_pct/turns_diff/sl_label/用时）、`v_run_summary`（每局总结）、`v_room_type_stats`（按 Monster/Elite/Boss）、`v_encounter_stats`（按遭遇）、`v_sl_fights`（SL 重打）、`v_boss_checks`（本幕 BOSS 胜率记录）、`v_run_progress`（累计掉血曲线）。
+`v_fight_detail`（每场明细，含 win_pct/turns_diff/sl_label/用时）、`v_run_summary`（每局总结）、`v_room_type_stats`（按 Monster/Elite/Boss）、`v_encounter_stats`（按遭遇）、`v_sl_fights`（SL 重打）、`v_boss_checks`（本幕 BOSS 胜率记录）、`v_run_progress`（累计掉血曲线）、`v_analysis_cost`（开战预测按房间类型 + 本幕 BOSS 评估：次数 / 总起手数 / 平均起手）。
 
 ### 在另一台机器上准备 MySQL（8.0+）
 

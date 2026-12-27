@@ -22,6 +22,7 @@ Run with the sts2-pycli venv python (needs simlab + the workbench servers):
 from __future__ import annotations
 
 import json
+import os
 import sys
 import time
 import traceback
@@ -33,6 +34,7 @@ import war_report as W  # noqa: E402
 import war_db as DB  # noqa: E402
 
 TRIALS_FOR = {"Monster": 10, "Elite": 30, "Boss": 50}
+BOSS_TRIALS = max(1, int(os.environ.get("WAR_BOSS_TRIALS", "30")))  # 本幕BOSS评估的起手数（原50，平时降到30）
 FAST_SIM = "http://127.0.0.1:8078"   # manual F3 refresh uses the fast backend; auto stays on 8077 (4 workers)
 FIGHT_ACTIVE = W.ROOT / "tmp" / "sts2-war-report" / "fight_active.json"
 
@@ -299,7 +301,7 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(400, {"error": "no run_state"})
                     return
                 try:
-                    br = W.run_mcts(st, bid, 50)
+                    br = W.run_mcts(st, bid, BOSS_TRIALS)
                     try:
                         names, _ = W._catalog_names_and_pools(st)
                     except Exception:

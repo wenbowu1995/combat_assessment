@@ -29,7 +29,7 @@
 - `runs`：每局游戏一行
 - `fights`：每场自动战斗一行 —— 自动预测胜率/中位掉血/P90/模拟平均回合数、实际掉血、百分位、实际回合数；SL 维度 `attempt_no`（第几次尝试）、`is_sl`（是否SL重打）、`retry_of_fight_id`（上次同场的 fight_id）。判定：同一对局、同一层、同一遭遇再次开战 → 第2次起 is_sl=1
 - `fight_cards` / `fight_relics` / `fight_potions`：每场战斗开始时的牌组/遗物/药水快照
-- `boss_checks`：自动结算后计算的本幕 BOSS 胜率（boss id 默认用 `map.boss.id`；只有 `awaiting_second_boss=true` 的第二 BOSS 阶段改用 `Act.SecondBossEncounter`；失败诊断写 `tmp/sts2-war-report/boss_diag.jsonl`，MOD 端临时跟踪写 `%LOCALAPPDATA%\WarReport\boss_trace.log`）
+- `boss_checks`：自动结算后计算的本幕 BOSS 胜率（boss id 默认用 `map.boss.id`；只有 `awaiting_second_boss=true` 的第二 BOSS 阶段改用 `Act.SecondBossEncounter`；失败诊断写 `tmp/sts2-war-report/boss_diag.jsonl`，MOD 端临时跟踪写 `%LOCALAPPDATA%\WarReport\boss_trace.log`）。默认 **30 起手**（原 50，`WAR_BOSS_TRIALS` 可调）；刚打完 BOSS 不再评估（A10 第一只终幕后对第二只保留）
 - `runs.outcome`：`death` 被击杀、`victory` 通关（VictoryRoom）、`abandoned` 放弃（`RunManager.IsAbandoned`，覆盖游戏内菜单/主界面放弃）
 
 **兼容性兜底**：模拟器内容表不认识的遗物/药水/卡牌（如 `DOWSING_ROD` 寻龙尺）在推演时会被忽略并打印日志，不会让整场预测失败。**只记自动数据；手动 F3/刷新候选不记。** 连接信息读 `%LOCALAPPDATA%\WarReport\db.json`（host/port/user/password/database），Python 需 `PyMySQL`、`cryptography`。
