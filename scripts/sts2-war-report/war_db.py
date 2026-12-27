@@ -172,15 +172,25 @@ def on_fightstart(st, rec, out):
 
 
 def end_run(seed, outcome):
-    """Mark the latest still-open run of this seed as death/victory/abandoned."""
+    """Mark the latest still-open run as death/victory/abandoned.
+
+    An abandon from the main menu can happen after a game restart, when the
+    mod has never seen the run's seed: then (outcome == abandoned, seed empty)
+    the latest still-open run is the one being abandoned."""
     try:
-        if not seed or outcome not in ("death", "victory", "abandoned"):
+        if outcome not in ("death", "victory", "abandoned"):
+            return None
+        if not seed and outcome != "abandoned":
             return None
         conn = _connect()
         try:
             cur = conn.cursor()
-            cur.execute("SELECT run_id FROM runs WHERE seed=%s AND outcome='unknown' "
-                        "ORDER BY run_id DESC LIMIT 1", (str(seed),))
+            if seed:
+                cur.execute("SELECT run_id FROM runs WHERE seed=%s AND outcome='unknown' "
+                            "ORDER BY run_id DESC LIMIT 1", (str(seed),))
+            else:
+                cur.execute("SELECT run_id FROM runs WHERE outcome='unknown' "
+                            "ORDER BY run_id DESC LIMIT 1")
             row = cur.fetchone()
             if not row:
                 return None

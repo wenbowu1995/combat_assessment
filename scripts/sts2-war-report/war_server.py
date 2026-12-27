@@ -271,7 +271,7 @@ class Handler(BaseHTTPRequestHandler):
                 st = body.get("state") if isinstance(body, dict) else None
                 seed = (body.get("seed") if isinstance(body, dict) else None) or (st.get("seed") if isinstance(st, dict) else None)
                 outcome = str(body.get("outcome") or "")
-                if not seed or outcome not in ("death", "victory", "abandoned"):
+                if outcome not in ("death", "victory", "abandoned") or (not seed and outcome != "abandoned"):
                     self._json(400, {"error": "bad runend"})
                     return
                 run_id = DB.end_run(seed, outcome)
@@ -310,8 +310,9 @@ class Handler(BaseHTTPRequestHandler):
                     try:
                         if fight_id_req:
                             DB.on_boss(int(fight_id_req), bossres)
-                    except Exception:
+                    except Exception as e:
                         traceback.print_exc()
+                        _boss_diag(st, body, "db_on_boss: " + repr(e))
                     self._json(200, bossres)
                 except Exception as e:
                     traceback.print_exc()

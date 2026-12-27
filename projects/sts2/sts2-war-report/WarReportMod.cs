@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
@@ -293,7 +294,10 @@ namespace WarReport
         private static void ReportRunEnd(string outcome)
         {
             string seed = _lastRunSeed ?? "";
-            if (string.IsNullOrEmpty(seed)) return;
+            // A main-menu abandon can happen after a restart, when this mod has
+            // never seen the run's seed: then the server marks the latest
+            // still-open run as abandoned.
+            if (string.IsNullOrEmpty(seed) && outcome != "abandoned") return;
             string tag = seed + ":" + outcome;
             if (_runEndReported == tag) return;
             _runEndReported = tag;
@@ -308,6 +312,23 @@ namespace WarReport
                 }
             });
         }
+
+        /// <summary>Temporary boss-check troubleshooting trace (remove after diagnosis).</summary>
+        private static void BossTrace(string message)
+        {
+            try
+            {
+                string dir = System.IO.Path.Combine(
+                    System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                    "WarReport");
+                Directory.CreateDirectory(dir);
+                lock (LogLock) File.AppendAllText(System.IO.Path.Combine(dir, "boss_trace.log"),
+                    DateTime.Now.ToString("HH:mm:ss.fff") + " " + message + "\n", Encoding.UTF8);
+            }
+            catch { }
+        }
+
+        private static readonly object LogLock = new object();
 
         private static volatile bool _recInFlight;
         private static volatile bool _recDone;
@@ -404,8 +425,21 @@ namespace WarReport
             }
             bool victoryRoom = false;
             try { victoryRoom = RunManager.Instance?.DebugOnlyGetState()?.CurrentRoom?.IsVictoryRoom == true; } catch { }
+            bool awaitingSecond = false;
+            try
+            {
+                using var ad = JsonDocument.Parse(st);
+                if (ad.RootElement.TryGetProperty("run_state", out var ars)
+                    && ars.TryGetProperty("awaiting_second_boss", out var aab)
+                    && aab.ValueKind == JsonValueKind.True)
+                    awaitingSecond = true;
+            }
+            catch { }
             string bossState = (gameOver || victoryRoom) ? null : st;
-            string bossIdNow = (gameOver || victoryRoom) ? "" : TryGetUpcomingBossId(st);
+            // Only the A10 second-boss phase overrides the boss id: there the
+            // state's map.boss.id may still be the first boss. Everywhere else
+            // keep the old map.boss.id path.
+            string bossIdNow = (!gameOver && !victoryRoom && awaitingSecond) ? TryGetUpcomingBossId(st) : "";
             long fightId = 0;
             Task.Run(() =>
             {
@@ -420,6 +454,9 @@ namespace WarReport
                             fightId = fi.GetInt64();
                     }
                     catch { }
+                    BossTrace("post fight=" + fightId + " victoryRoom=" + victoryRoom + " gameOver=" + gameOver
+                              + " awaitingSecond=" + awaitingSecond + " bossIdNow=" + bossIdNow
+                              + " bossStateNull=" + (bossState == null));
                     if (bossState != null)
                     {
                         try
@@ -439,6 +476,8 @@ namespace WarReport
                                     bid = bb.TryGetProperty("id", out var bi) ? (bi.GetString() ?? "") : "";
                             }
                             if (!string.IsNullOrEmpty(just) && just == bid) bossState = null;
+                            BossTrace("  check fight=" + fightId + " just=" + just + " bid=" + bid
+                                      + " skip=" + (bossState == null));
                         }
                         catch { }
                     }
@@ -469,11 +508,13 @@ namespace WarReport
                         string bresp = Post(Service + "/api/war/boss", bossPayload);
                         _bossText = BuildBossText(bresp);
                         _bossOk = true;
+                        BossTrace("  boss ok fight=" + fightId + " text=" + _bossText);
                     }
                     catch (Exception ex)
                     {
                         _bossErr = ex.Message;
                         _bossOk = false;
+                        BossTrace("  boss FAIL fight=" + fightId + " err=" + ex.Message);
                     }
                     finally
                     {
