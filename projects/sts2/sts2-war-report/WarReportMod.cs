@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Reflection;
@@ -120,6 +121,9 @@ namespace WarReport
             var refresh = new Button { Text = "刷新" };
             refresh.Pressed += () => Refresh();
             bar.AddChild(refresh);
+            var logBtn = new Button { Text = "日志文件夹" };
+            logBtn.Pressed += OpenLogFolder;
+            bar.AddChild(logBtn);
             vb.AddChild(bar);
 
             _panel.Connect(Control.SignalName.GuiInput, Callable.From<InputEvent>(OnPanelGuiInput));
@@ -202,6 +206,163 @@ namespace WarReport
             catch (Exception ex) { Log.Info("[WarReport] drag: " + ex.Message); }
         }
 
+        // ---------------------------------------------------------------
+        // Game log: one .jsonl (structured) + one .log (readable) per run
+        // under %LOCALAPPDATA%\WarReport\logs\run-<seed>.*
+        // ---------------------------------------------------------------
+        private static readonly object LogLock = new object();
+        private static string _logDir;
+        private static string _logKey1;
+        private static string _logKey2;
+        private static string _logSeed = "";
+
+        private static string LogDir
+        {
+            get
+            {
+                if (_logDir == null)
+                    _logDir = System.IO.Path.Combine(
+                        System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData),
+                        "WarReport", "logs");
+                return _logDir;
+            }
+        }
+
+        private static string SafeSeed(string seed)
+        {
+            if (string.IsNullOrEmpty(seed)) return "unknown";
+            var sb = new StringBuilder();
+            foreach (char ch in seed)
+                if (char.IsLetterOrDigit(ch) || ch == '_' || ch == '-') sb.Append(ch);
+            return sb.Length == 0 ? "unknown" : sb.ToString();
+        }
+
+        private static void LogEvent(string kind, string dataJson, string text)
+        {
+            try
+            {
+                string ts = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff");
+                string seed = _logSeed ?? "";
+                string json = "{\"ts\":" + JsonSerializer.Serialize(ts) + ",\"run\":" + JsonSerializer.Serialize(seed)
+                              + ",\"kind\":" + JsonSerializer.Serialize(kind) + ",\"data\":" + (dataJson ?? "null") + "}";
+                string baseName = "run-" + SafeSeed(seed);
+                lock (LogLock)
+                {
+                    Directory.CreateDirectory(LogDir);
+                    File.AppendAllText(System.IO.Path.Combine(LogDir, baseName + ".jsonl"), json + "\n", Encoding.UTF8);
+                    if (!string.IsNullOrEmpty(text))
+                        File.AppendAllText(System.IO.Path.Combine(LogDir, baseName + ".log"), "[" + ts + "] " + text + "\n", Encoding.UTF8);
+                }
+            }
+            catch { }
+        }
+
+        private static string GetStr(JsonElement obj, string name)
+        {
+            return obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? (v.GetString() ?? "") : "";
+        }
+
+        private static int GetInt(JsonElement obj, string name)
+        {
+            return obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) ? n : 0;
+        }
+
+        private static List<string> IdList(JsonElement arr, bool skipEmptyPotions = false)
+        {
+            var list = new List<string>();
+            if (arr.ValueKind != JsonValueKind.Array) return list;
+            foreach (var e in arr.EnumerateArray())
+            {
+                if (e.ValueKind == JsonValueKind.String) { list.Add(e.GetString() ?? ""); continue; }
+                if (e.ValueKind != JsonValueKind.Object) continue;
+                if (skipEmptyPotions && e.TryGetProperty("empty", out var em) && em.ValueKind == JsonValueKind.True) continue;
+                string id = GetStr(e, "id");
+                if (!string.IsNullOrEmpty(id)) list.Add(id);
+            }
+            return list;
+        }
+
+        private static string BriefSummary(string resp)
+        {
+            try
+            {
+                using var d = JsonDocument.Parse(resp);
+                var r = d.RootElement;
+                string nm = GetStr(r, "display");
+                if (string.IsNullOrEmpty(nm)) nm = GetStr(r, "encounter");
+                return nm + " 胜率 " + (Num(r, "win_rate") * 100.0).ToString("0.#") + "% · 中位 "
+                       + Num(r, "median").ToString("0.#") + " · P90 " + Num(r, "p90").ToString("0.#");
+            }
+            catch { return ""; }
+        }
+
+        /// <summary>Called on the main thread every poll: write a state line when
+        /// the screen/floor changes (or stats change outside combat).</summary>
+        private static void LogStateIfChanged(JsonElement root)
+        {
+            try
+            {
+                string advice = GetStr(root, "advice_for");
+                string seed = GetStr(root, "seed");
+                int act = GetInt(root, "act");
+                int floor = GetInt(root, "floor");
+                string actName = GetStr(root, "act_name");
+                string curRoom = GetStr(root, "current_room");
+                string mapPoint = GetStr(root, "map_point_type");
+                string roomType = GetStr(root, "room_type");
+                string encounter = GetStr(root, "encounter_id");
+                string character = ""; int asc = 0, hp = 0, maxHp = 0, gold = 0;
+                var deck = new List<string>(); var relics = new List<string>(); var potions = new List<string>();
+                if (root.TryGetProperty("run_state", out var rs) && rs.ValueKind == JsonValueKind.Object)
+                {
+                    character = GetStr(rs, "character");
+                    asc = GetInt(rs, "ascension");
+                    hp = GetInt(rs, "hp");
+                    maxHp = GetInt(rs, "max_hp");
+                    gold = GetInt(rs, "gold");
+                    if (rs.TryGetProperty("master_deck", out var dk)) deck = IdList(dk);
+                    if (rs.TryGetProperty("relics", out var rl)) relics = IdList(rl);
+                    if (rs.TryGetProperty("potions", out var ps)) potions = IdList(ps, true);
+                }
+                string key1 = seed + "|" + advice + "|" + floor;
+                string key2 = key1 + "|" + hp + "|" + maxHp + "|" + gold + "|" + deck.Count + "|" + relics.Count + "|" + potions.Count;
+                if (key1 == _logKey1 && (advice == "combat_action" || key2 == _logKey2)) return;
+                _logKey1 = key1;
+                _logKey2 = key2;
+                _logSeed = seed;
+                var data = new Dictionary<string, object>
+                {
+                    ["advice"] = advice, ["seed"] = seed, ["act"] = act, ["act_name"] = actName, ["floor"] = floor,
+                    ["current_room"] = curRoom, ["map_point_type"] = mapPoint, ["room_type"] = roomType,
+                    ["encounter_id"] = encounter, ["character"] = character, ["ascension"] = asc,
+                    ["hp"] = hp, ["max_hp"] = maxHp, ["gold"] = gold,
+                    ["deck_count"] = deck.Count, ["relic_count"] = relics.Count, ["potion_count"] = potions.Count,
+                    ["deck"] = deck, ["relics"] = relics, ["potions"] = potions,
+                };
+                string text = "第" + act + "幕 " + actName + " 第" + floor + "层 | " + advice
+                              + " | HP " + hp + "/" + maxHp + " 金币 " + gold + " 牌 " + deck.Count
+                              + " 遗物 " + relics.Count + " 药水 " + potions.Count
+                              + (string.IsNullOrEmpty(encounter) ? "" : " | " + encounter)
+                              + (string.IsNullOrEmpty(curRoom) ? "" : " | 房间:" + curRoom);
+                LogEvent("state", JsonSerializer.Serialize(data), text);
+            }
+            catch { }
+        }
+
+        private static void OpenLogFolder()
+        {
+            try
+            {
+                Directory.CreateDirectory(LogDir);
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = LogDir,
+                    UseShellExecute = true,
+                });
+            }
+            catch (Exception ex) { Log.Info("[WarReport] open log folder: " + ex.Message); }
+        }
+
         private static void PollAuto()
         {
             string err;
@@ -210,12 +371,19 @@ namespace WarReport
             string advice = "";
             int round = 0;
             bool hasRun = false;
+            string encounterId = "";
+            string roomType = "";
+            int stateFloor = 0;
             try
             {
                 using var d = JsonDocument.Parse(state);
                 advice = d.RootElement.TryGetProperty("advice_for", out var af) ? (af.GetString() ?? "") : "";
                 round = d.RootElement.TryGetProperty("round", out var rr) && rr.ValueKind == JsonValueKind.Number ? rr.GetInt32() : 0;
                 hasRun = d.RootElement.TryGetProperty("run_state", out _);
+                encounterId = GetStr(d.RootElement, "encounter_id");
+                roomType = GetStr(d.RootElement, "room_type");
+                stateFloor = GetInt(d.RootElement, "floor");
+                LogStateIfChanged(d.RootElement);
             }
             catch { ApplyAsync(); return; }
             bool inCombat = advice == "combat_action";
@@ -228,6 +396,12 @@ namespace WarReport
                     _recordedThisFight = false;
                     _recOk = false;
                     _recDone = false;
+                    var csData = new Dictionary<string, object>
+                    {
+                        ["encounter"] = encounterId, ["room_type"] = roomType, ["round"] = round, ["floor"] = stateFloor,
+                    };
+                    LogEvent("combat_start", JsonSerializer.Serialize(csData),
+                             "第" + stateFloor + "层 战斗开始：" + encounterId + "（" + roomType + "） 第" + round + "回合");
                     if (round <= 1 && !_recInFlight) StartRecordFight(state);
                 }
             }
@@ -336,6 +510,7 @@ namespace WarReport
                 {
                     string resp = Post(Service + "/api/war/post", payload);
                     _postText = BuildPostText(resp);
+                    LogEvent("settlement", resp, "战后结算：" + _postText.Replace("\n", " | "));
                     if (bossState != null)
                     {
                         try
@@ -380,6 +555,7 @@ namespace WarReport
                         string bresp = Post(Service + "/api/war/boss", bossState);
                         _bossText = BuildBossText(bresp);
                         _bossOk = true;
+                        LogEvent("boss", bresp, _bossText);
                     }
                     catch (Exception ex)
                     {
@@ -434,7 +610,8 @@ namespace WarReport
                     string rt = r.TryGetProperty("room_type", out var rp) ? (rp.GetString() ?? "Monster") : "Monster";
                     int trials = rt == "Boss" ? 50 : rt == "Elite" ? 30 : 10;
                     string payload = "{\"trials\":" + trials + ",\"encounter\":\"" + enc + "\",\"state\":" + st + "}";
-                    Post(Service + "/api/war/fightstart", payload);
+                    string fresp = Post(Service + "/api/war/fightstart", payload);
+                    LogEvent("forecast", fresp, "战前自动预测：" + BriefSummary(fresp));
                     _recOk = true;
                 }
                 catch (Exception ex)
@@ -593,12 +770,14 @@ namespace WarReport
                     AddRow("候选服务返回异常", new Color(1f, 0.6f, 0.6f));
                     return;
                 }
+                var logSb = new StringBuilder();
                 foreach (var n in nodes.EnumerateArray())
                 {
                     string type = n.TryGetProperty("type", out var t) ? (t.GetString() ?? "") : "";
                     int idx = n.TryGetProperty("index", out var ix) ? ix.GetInt32() : 0;
                     string why = n.TryGetProperty("why", out var w) ? (w.GetString() ?? "") : "";
                     int tr = n.TryGetProperty("trials", out var tv) ? tv.GetInt32() : 0;
+                    logSb.Append("[" + type + "×" + tr + "] ");
                     var lbl = WrapLabel("[" + idx + "] " + type + "  " + why + "  （×" + tr + "）", 430);
                     lbl.AddThemeColorOverride("font_color", new Color(0.75f, 0.86f, 0.95f));
                     _rows.AddChild(lbl);
@@ -622,6 +801,8 @@ namespace WarReport
                         double win = Num(res, "win_rate") * 100.0;
                         double med = Num(res, "median");
                         double p90 = Num(res, "p90");
+                        logSb.Append(disp + " 胜率" + win.ToString("0.#") + "% 中位" + med.ToString("0.#")
+                                     + " P90" + p90.ToString("0.#") + "; ");
                         AddGridCell(grid, disp, 200, cellCol, 14, false);
                         AddGridCell(grid, win.ToString("0.#") + "%", 62, cellCol, 14, true);
                         AddGridCell(grid, med.ToString("0.#"), 56, cellCol, 14, true);
@@ -629,6 +810,7 @@ namespace WarReport
                     }
                     _rows.AddChild(grid);
                 }
+                LogEvent("candidates", rd.RootElement.GetRawText(), "候选：" + logSb.ToString());
                 _status.Text = "全部候选已推演（" + Num(rd.RootElement, "wall_s").ToString("0.0") + " 秒）";
             }
             catch (Exception ex)

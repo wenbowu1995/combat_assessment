@@ -22,6 +22,16 @@
    - 游戏结束画面（`advice_for=game_over`）的 state 没有 `run_state`，MOD 会直接从游戏读取玩家当前 HP（死亡=0，通关=剩余 HP）并随请求发送 `hp_now`；死亡时按 HP 归零结算。
 6. 其他界面打开面板会提示“请在地图选节点界面按 F3”。
 
+## 游戏日志（自动记录）
+
+每局自动写两份文件到 `%LOCALAPPDATA%\WarReport\logs\`：
+
+- `run-<seed>.log`：中文可读文本
+- `run-<seed>.jsonl`：结构化 JSON，每行一条
+
+记录类型：`state`（屏幕/层数变化或战斗外数值变化时的状态快照，含 act/floor/advice/HP/金币/牌/遗物/药水数量和 id 列表）、`combat_start`、`forecast`（战前自动预测）、`settlement`（战后自动结算原始响应）、`boss`（本幕 BOSS 胜率）、`candidates`（F3 时候选预测的原始响应+摘要）。
+面板新增「日志文件夹」按钮，直接打开日志目录。日志只在本机。
+
 ## 规则与口径
 
 - 候选池：当前幕的遭遇池；前 NUM_WEAK（第1幕3/第2幕2/第3幕2）场怪物房从 Weak 池抽，其余从 Normal 池；**无放回袋、抽空重装**；相邻不重复（目前仅同名，同 tag 未做）。
