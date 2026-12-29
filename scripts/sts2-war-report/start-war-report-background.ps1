@@ -1,4 +1,4 @@
-﻿# WarReport 隐藏后台启动：8077 自动后端(8 workers)、8078 快速后端(16 workers)、8765 API。
+﻿# WarReport 隐藏后台启动：8077 自动后端(4 workers)、8078 快速后端(12 workers)、8765 API。
 # 启动后服务进程没有窗口，关闭启动用 CMD 窗口不会影响它们。
 $ErrorActionPreference = 'Stop'
 
@@ -47,12 +47,12 @@ try {
         Set-ProcEnv 'STS2_RELOAD' '0'
         Set-ProcEnv 'STS2_HOST' '127.0.0.1'
         Set-ProcEnv 'STS2_PORT' '8077'
-        Set-ProcEnv 'SIMLAB_JOBS' '8'
+        Set-ProcEnv 'SIMLAB_JOBS' '4'
         $p = Start-Process -FilePath $py -ArgumentList @('-m', 'workbench') -WorkingDirectory $app `
             -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput (Join-Path $logDir 'backend-8077.out.log') `
             -RedirectStandardError (Join-Path $logDir 'backend-8077.err.log')
-        Write-Host "已启动自动后端 8077（8 workers，PID $($p.Id)）"
+        Write-Host "已启动自动后端 8077（4 workers，PID $($p.Id)）"
     } else {
         Write-Host '自动后端 8077 已在运行，跳过'
     }
@@ -63,12 +63,12 @@ try {
         Set-ProcEnv 'STS2_RELOAD' '0'
         Set-ProcEnv 'STS2_HOST' '127.0.0.1'
         Set-ProcEnv 'STS2_PORT' '8078'
-        Set-ProcEnv 'SIMLAB_JOBS' '16'
+        Set-ProcEnv 'SIMLAB_JOBS' '12'
         $p = Start-Process -FilePath $py -ArgumentList @('-m', 'workbench') -WorkingDirectory $app `
             -WindowStyle Hidden -PassThru `
             -RedirectStandardOutput (Join-Path $logDir 'backend-8078.out.log') `
             -RedirectStandardError (Join-Path $logDir 'backend-8078.err.log')
-        Write-Host "已启动快速后端 8078（16 workers，PID $($p.Id)）"
+        Write-Host "已启动快速后端 8078（12 workers，PID $($p.Id)）"
     } else {
         Write-Host '手动后端 8078 已在运行，跳过'
     }

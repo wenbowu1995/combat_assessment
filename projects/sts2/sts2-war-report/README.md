@@ -5,7 +5,7 @@
 依赖：
 - SpireMentor MOD（反射调用 `SpireMentor.SimStateCopy.BuildState` 读取当前状态；必须已加载）
 - 本仓库的 `war_server.py`（8765）：候选规则 / 调用推演 / 记录 / 战后对照
-- SpireMentor 工作台后端 **8077**（自动推演，8 个 worker，慢但无感）和 **8078**（手动刷新 + BOSS 预测，16 个 worker，快）
+- SpireMentor 工作台后端 **8077**（自动推演，4 个 worker，慢但无感）和 **8078**（手动刷新 + BOSS 预测，12 个 worker，快）
 - `sts2-pycli` 的 `.venv`（Python 3.13）+ `sts2_rs`
 
 ## 使用
@@ -15,10 +15,10 @@
 3. **地图选节点界面按 F3** 打开面板：
    - 状态行：角色/进阶/幕/层/HP/牌/遗物/药水
    - 每个下一节点（同类型节点只显示一次）显示按规则推算的候选遭遇（中文名，不读隐藏队列）
-   - 自动在后台推演**全部候选**：普通怪 10 起手 / 精英 30 / Boss 50；结果四列表格 `遭遇 | 胜率 | 中位 | P90`
+   - 自动在后台推演**全部候选**：普通怪 10 起手 / 精英 30 / Boss 30；结果四列表格 `遭遇 | 胜率 | 中位 | P90`
    - `刷新` 重新读取状态并重算
-4. **进入战斗第一回合**：自动在后台记录本场预测（用状态里的 `encounter_id` 作为实际遭遇；按 `room_type` 选 10/30/50 起手），并写入已打历史。
-5. **战斗结束（含死亡/游戏结束画面）**：自动弹出结算：`战后：实际掉 x HP（前→后）`；候选行显示 `胜率 / 中位 / P90 / 第几百分位`。**结算立即显示**（`/api/war/post` 马上返回）；之后独立后台请求 `/api/war/boss`（MCTS 50 起手，约 4 秒）算完再用一行 `本幕BOSS（{名字}）：胜率 x%` 追加到同一段文字末尾。没有手动结算按钮。
+4. **进入战斗第一回合**：自动在后台记录本场预测（用状态里的 `encounter_id` 作为实际遭遇；按 `room_type` 选 10/30/30 起手），并写入已打历史。
+5. **战斗结束（含死亡/游戏结束画面）**：自动弹出结算：`战后：实际掉 x HP（前→后）`；候选行显示 `胜率 / 中位 / P90 / 第几百分位`。**结算立即显示**（`/api/war/post` 马上返回）；之后独立后台请求 `/api/war/boss`（MCTS 30 起手）算完再用一行 `本幕BOSS（{名字}）：胜率 x%` 追加到同一段文字末尾。没有手动结算按钮。
    - 游戏结束画面（`advice_for=game_over`）的 state 没有 `run_state`，MOD 会直接从游戏读取玩家当前 HP（死亡=0，通关=剩余 HP）并随请求发送 `hp_now`；死亡时按 HP 归零结算。
 6. 其他界面打开面板会提示“请在地图选节点界面按 F3”。
 
@@ -29,7 +29,7 @@
 - `runs`：每局游戏一行
 - `fights`：每场自动战斗一行 —— 自动预测胜率/中位掉血/P90/模拟平均回合数、实际掉血、百分位、实际回合数；SL 维度 `attempt_no`（第几次尝试）、`is_sl`（是否SL重打）、`retry_of_fight_id`（上次同场的 fight_id）。判定：同一对局、同一层、同一遭遇再次开战 → 第2次起 is_sl=1
 - `fight_cards` / `fight_relics` / `fight_potions`：每场战斗开始时的牌组/遗物/药水快照
-- `boss_checks`：自动结算后计算的本幕 BOSS 胜率（boss id 默认用 `map.boss.id`；只有 `awaiting_second_boss=true` 的第二 BOSS 阶段改用 `Act.SecondBossEncounter`；失败诊断写 `tmp/sts2-war-report/boss_diag.jsonl`，MOD 端临时跟踪写 `%LOCALAPPDATA%\WarReport\boss_trace.log`）。默认 **30 起手**（原 50，`WAR_BOSS_TRIALS` 可调）；刚打完 BOSS 不再评估（A10 第一只终幕后对第二只保留）
+- `boss_checks`：自动结算后计算的本幕 BOSS 胜率（boss id 默认用 `map.boss.id`；只有 `awaiting_second_boss=true` 的第二 BOSS 阶段改用 `Act.SecondBossEncounter`；失败诊断写 `tmp/sts2-war-report/boss_diag.jsonl`，MOD 端临时跟踪写 `%LOCALAPPDATA%\WarReport\boss_trace.log`）。**BOSS 战开战预测和本幕 BOSS 评估都用 30 起手**（`WAR_BOSS_TRIALS` 可调）；刚打完 BOSS 不再评估（A10 第一只终幕后对第二只保留）
 - `runs.outcome`：`death` 被击杀、`victory` 通关（VictoryRoom）、`abandoned` 放弃（`RunManager.IsAbandoned`，覆盖游戏内菜单/主界面放弃）
 
 **兼容性兜底**：模拟器内容表不认识的遗物/药水/卡牌（如 `DOWSING_ROD` 寻龙尺）在推演时会被忽略并打印日志，不会让整场预测失败。**只记自动数据；手动 F3/刷新候选不记。** 连接信息读 `%LOCALAPPDATA%\WarReport\db.json`（host/port/user/password/database），Python 需 `PyMySQL`、`cryptography`。

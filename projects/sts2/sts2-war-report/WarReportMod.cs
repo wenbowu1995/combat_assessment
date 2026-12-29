@@ -611,7 +611,7 @@ namespace WarReport
                     string enc = r.TryGetProperty("encounter_id", out var e) ? (e.GetString() ?? "") : "";
                     if (string.IsNullOrEmpty(enc)) { _recOk = false; return; }
                     string rt = r.TryGetProperty("room_type", out var rp) ? (rp.GetString() ?? "Monster") : "Monster";
-                    int trials = rt == "Boss" ? 50 : rt == "Elite" ? 30 : 10;
+                    int trials = rt == "Boss" ? 30 : rt == "Elite" ? 30 : 10;
                     string payload = "{\"trials\":" + trials + ",\"encounter\":\"" + enc + "\",\"state\":" + st + "}";
                     Post(Service + "/api/war/fightstart", payload);
                     _recOk = true;

@@ -1,6 +1,6 @@
 @echo off
-rem Start WarReport: auto backend 8077 (8 workers), fast backend 8078 (16 workers), service 8765.
-set SIMLAB_JOBS=8
+rem Start WarReport: auto backend 8077 (4 workers), fast backend 8078 (12 workers), service 8765.
+set SIMLAB_JOBS=4
 start "Spire Mentor auto backend 8077" cmd /c "%~dp0..\spire-mentor\start-workbench.bat"
 timeout /t 2 /nobreak >nul
 start "Spire Mentor fast backend 8078" powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0start-workbench-fast.ps1"

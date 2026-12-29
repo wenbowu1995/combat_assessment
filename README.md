@@ -15,7 +15,7 @@
 | 界面/时机 | 行为 |
 |---|---|
 | 地图选节点界面，按 **F3** | 显示角色状态；每个下一节点（同类型节点只显示一次）按规则给出候选遭遇；自动在后台推演全部候选并列为四列表格 `遭遇 / 胜率 / 中位 / P90`。`刷新` 按钮重新读状态重算。 |
-| 进入战斗第一回合 | 自动记录本场预测：普通怪 10 起手 / 精英 30 / Boss 50 个不同起手，MCTS。并写入本局的已打历史。 |
+| 进入战斗第一回合 | 自动记录本场预测：普通怪 10 起手 / 精英 30 / Boss 30 个不同起手，MCTS。并写入本局的已打历史。 |
 | 离开战斗（胜利/死亡） | 自动结算并弹出面板：`战后：实际掉 x HP（前→后）`，每行 `怪名：胜率 w% · 中位 m · P90 p → 第 q 百分位`。约 4 秒后追加 `本幕BOSS（名字）：胜率 w%`（刚打完的就是本幕 Boss 时不显示，避免“重打已击败 Boss”的误导）。 |
 
 ## 数据记录
@@ -29,7 +29,7 @@
 - `boss_checks`：自动结算后的本幕 BOSS 胜率
 - `runs.outcome`：`unknown` 进行中 / `death` 被击杀（game_over 且 HP=0）/ `victory` 通关（VictoryRoom）/ `abandoned` 放弃（游戏内菜单或主界面的放弃，`RunManager.IsAbandoned`）；通关/放弃由 MOD 调 `/api/war/runend` 写入。**主界面放弃若发生在重启之后、MOD 还没见过这局的种子**：客户端发空种子 + abandoned，服务端把最新一条 `outcome='unknown'` 的对局标为 abandoned。
 
-**BOSS 胜率**的 boss id：默认沿用状态里的 `map.boss.id`；**仅当 `awaiting_second_boss=true`（A10 终幕第一只 BOSS 已打完）**时由 MOD 从游戏的 `Act.SecondBossEncounter` 取第二只 BOSS 的 id。取不到/请求失败会写 `tmp/sts2-war-report/boss_diag.jsonl` 与 `boss_diag_state.json`；MOD 端临时诊断在 `%LOCALAPPDATA%\WarReport\boss_trace.log`（排查完可删）。**本幕 BOSS 评估默认 30 起手**（原 50；环境变量 `WAR_BOSS_TRIALS` 可调，如 20/50）。刚打完 BOSS 后不再马上评估（A10 第一只终幕后对第二只的评估保留；终幕第二只打完/普通幕 BOSS 打完不评估）。各分析的次数/起手数可看 `v_analysis_cost` 视图。
+**BOSS 胜率**的 boss id：默认沿用状态里的 `map.boss.id`；**仅当 `awaiting_second_boss=true`（A10 终幕第一只 BOSS 已打完）**时由 MOD 从游戏的 `Act.SecondBossEncounter` 取第二只 BOSS 的 id。取不到/请求失败会写 `tmp/sts2-war-report/boss_diag.jsonl` 与 `boss_diag_state.json`；MOD 端临时诊断在 `%LOCALAPPDATA%\WarReport\boss_trace.log`（排查完可删）。**BOSS 战开战预测和本幕 BOSS 评估都用 30 起手**（`WAR_BOSS_TRIALS` 可调）。刚打完 BOSS 后不再马上评估（A10 第一只终幕后对第二只的评估保留；终幕第二只打完/普通幕 BOSS 打完不评估）。各分析的次数/起手数可看 `v_analysis_cost` 视图。
 
 **兼容性兜底**：`build_start_wire` 遇到模拟器内容表不认识的遗物/药水/卡牌（例如 2026-12-27 的 `DOWSING_ROD` 寻龙尺——它只是获得时加一张 `DOWSING` 任务卡，卡本身模拟器认识）会**在本次推演中忽略该项并打印一行日志**，而不是让整场预测 500；其余牌/遗物照常模拟。
 
@@ -125,7 +125,7 @@ dotnet build projects\sts2\sts2-war-report\WarReport.csproj -c Release `
 scripts\sts2-war-report\start-war-report-background.bat
 ```
 
-它会启动：8077 自动后端（8 个 worker，自动记录，慢但后台）、8078 快速后端（16 个 worker，F3 刷新 + BOSS 预测）、8765 WarReport 服务。旧的 `start-war-report.bat` 会保留一个命令行窗口，仍可用。停止用 `scripts\sts2-war-report\stop-war-report.bat`。
+它会启动：8077 自动后端（4 个 worker，自动记录，慢但后台）、8078 快速后端（12 个 worker，F3 刷新 + BOSS 预测）、8765 WarReport 服务。旧的 `start-war-report.bat` 会保留一个命令行窗口，仍可用。停止用 `scripts\sts2-war-report\stop-war-report.bat`。
 之后启动游戏（或重启游戏加载新的 WarReport.dll）。
 
 > 所有 HTTP 服务只监听 `127.0.0.1`。

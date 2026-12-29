@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS fights (
   hp_after        SMALLINT UNSIGNED NULL COMMENT '战后生命值',
   actual_damage   SMALLINT        NULL COMMENT '实际掉血（战前HP - 战后HP）',
   actual_turns    SMALLINT UNSIGNED NULL COMMENT '实际战斗回合数',
-  trials          SMALLINT UNSIGNED NULL COMMENT '自动预测起手数（10/30/50）',
+  trials          SMALLINT UNSIGNED NULL COMMENT '自动预测起手数（普通10/精英30/BOSS30）',
   win_rate        DECIMAL(6,4)    NULL COMMENT '自动预测胜率（0~1）',
   median_damage   SMALLINT        NULL COMMENT '自动预测中位掉血',
   p90_damage      SMALLINT        NULL COMMENT '自动预测P90掉血',

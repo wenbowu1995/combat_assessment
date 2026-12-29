@@ -43,7 +43,7 @@
 | hp_after | 战后生命值 |
 | actual_damage | 实际掉血（战前HP - 战后HP） |
 | actual_turns | 实际战斗回合数 |
-| trials | 自动预测起手数（10/30/50） |
+| trials | 自动预测起手数（普通 10 / 精英 30 / BOSS 30） |
 | win_rate | 自动预测胜率（0~1） |
 | median_damage | 自动预测中位掉血 |
 | p90_damage | 自动预测P90掉血 |

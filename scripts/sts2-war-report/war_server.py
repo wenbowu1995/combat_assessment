@@ -8,7 +8,7 @@ Endpoints (all local, 127.0.0.1:8765):
                                         -> {win_rate, mean, median, p90, ...}
   POST /api/war/auto        {state}    -> candidates + MCTS for ALL of them
                                           (manual refresh; fast backend 127.0.0.1:8078)
-                                          trials by node type: Monster 10, Elite 30, Boss 50
+                                          trials by node type: Monster 10, Elite 30, Boss 30
   POST /api/war/fightstart  {state}    -> auto record the actual fight forecast (fast auto
                                           backend 8077); writes fight_active.json + fought history
   POST /api/war/post        {state[, hp_now]} -> immediate settlement: actual HP change
@@ -33,8 +33,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import war_report as W  # noqa: E402
 import war_db as DB  # noqa: E402
 
-TRIALS_FOR = {"Monster": 10, "Elite": 30, "Boss": 50}
-BOSS_TRIALS = max(1, int(os.environ.get("WAR_BOSS_TRIALS", "30")))  # 本幕BOSS评估的起手数（原50，平时降到30）
+BOSS_TRIALS = max(1, int(os.environ.get("WAR_BOSS_TRIALS", "30")))  # BOSS 预测/本幕BOSS评估的起手数
+TRIALS_FOR = {"Monster": 10, "Elite": 30, "Boss": BOSS_TRIALS}
 FAST_SIM = "http://127.0.0.1:8078"   # manual F3 refresh and boss predictions use the fast backend
 BOSS_BASE = os.environ.get("WAR_BOSS_BASE", FAST_SIM)
 FIGHT_ACTIVE = W.ROOT / "tmp" / "sts2-war-report" / "fight_active.json"
@@ -140,7 +140,9 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(400, {"error": "no encounter_id"})
                     return
                 rt = str(st.get("room_type") or "Monster")
-                trials = int(body.get("trials") or TRIALS_FOR.get(rt, 10))
+                # All BOSS predictions use the 30-start budget (not the old
+                # 50 that the installed MOD may still request).
+                trials = BOSS_TRIALS if rt == "Boss" else int(body.get("trials") or TRIALS_FOR.get(rt, 10))
                 group_id = str(int(time.time() * 1000))
                 try:
                     names, _ = W._catalog_names_and_pools(st)
