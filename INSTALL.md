@@ -61,9 +61,14 @@ cd combat_assessment
 New-Item -ItemType Directory -Force -Path tools | Out-Null
 git clone https://github.com/tfriedel/spire-mentor.git tools/spire-mentor
 git -C tools/spire-mentor checkout 5ef4abfb6173f089ced47fa24728682773070fe8
+
+# 必须：应用黯淡匕首多级升级补丁（不应用时，牌组里有 DINGY_DAGGER+2 等会让预测 500）
+git -C tools/spire-mentor/sts2-rs apply (Join-Path $PWD 'scripts\sts2-war-report\patches\spire-mentor-dingy-dagger-multilevel.patch')
 ```
 
 `tools/` 被本仓库的 `.gitignore` 忽略，不会被提交。SpireMentor 是 MIT 项目；这里只引用上游仓库，不再分发它的代码或权重。
+
+这个补丁只改固定提交里 `sts2-wire` 的场景构建器：上游把卡牌升级后缀限制为 `+1`，但游戏里的黯淡匕首（`DINGY_DAGGER`）可以升级任意次（7→11→16→22…），Rust 引擎本身已经支持多级升级。补丁允许场景里的 `+N` 逐级应用，普通卡超出上限仍会报错；它不改变其他游戏逻辑。若跳过补丁，含多级升级卡的牌组在构建预测场景时会抛 `bad upgrade suffix ... expected +1`。
 
 ## 步骤 2：安装上游工具链
 
@@ -102,6 +107,14 @@ cd ..\..\..
 ```
 
 首次 `uv sync` 会用 Rust 编译 `sts2_rs` 扩展，可能需要几分钟。如果这里失败，先解决 Rust 工具链或 VS Build Tools，不要继续往下装。
+
+如果是在应用补丁**之后**重编，必须让 `sts2_rs` 重新编译并安装到 `.venv`（重新跑 `uv sync --dev` 即可；确认用的是刚编出的 `target\pyext\sts2_rs.dll`）。本机没有 Visual Studio 的 `link.exe` 时，可用已安装的 GNU Rust 目标加工作区的 MinGW `gcc` 构建：
+
+```powershell
+cd tools\spire-mentor\sts2-rs
+cargo build -p sts2-py --profile pyext --features pyo3/extension-module
+# 然后将 target\pyext\sts2_rs.dll 复制为 ..\sts2-pycli\.venv\Lib\site-packages\sts2_rs\sts2_rs.pyd
+```
 
 > 上游的 `setup.sh` 是 bash 脚本，包含 C# headless/DLL 等额外准备；本项目只依赖 `sts2_rs` 的 MCTS，`uv sync --dev` 生成的 `.venv` 足够。若你要使用上游的 CLI/parity 功能，再按上游 `sts2-pycli/README.md` 跑它的 setup。
 

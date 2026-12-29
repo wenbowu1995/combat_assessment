@@ -1,0 +1,52 @@
+--- a/crates/sts2-wire/src/scenario.rs
++++ b/crates/sts2-wire/src/scenario.rs
+@@ -376,9 +376,11 @@
+         // Sweep v2: an optional "+N" suffix ("BASH+1") requests an upgraded
+         // card. Parsed here (resolve_card_name only knows base ids) and
+         // applied below via the canonical `Card::upgrade()` delta path.
+-        // STS2 cards are single-level (C# MaxUpgradeLevel default 1), so
+-        // only "+1" is accepted — "+0"/"+2"/etc. are rejected rather than
+-        // silently clamped. The `is_upgradable()` gate below additionally
++        // Most cards have MaxUpgradeLevel 1, but Dingy Dagger can be
++        // upgraded any number of times (7 -> 11 -> 16 -> 22 ...), so a
++        // positive "+N" is accepted and applied one level at a time. A card
++        // that cannot reach N levels is still a hard error rather than a
++        // silent clamp. The `is_upgradable()` gate below additionally
+         // covers the curse/status (MaxUpgradeLevel 0) and already-upgraded
+         // cases, degrading those "+1"s to base.
+         let (base_name, plus_levels) = match name.split_once('+') {
+@@ -386,9 +388,9 @@
+                 let n: u32 = lvl.parse().map_err(|_| {
+                     format!("bad upgrade suffix in card id {name:?}: expected +<integer>")
+                 })?;
+-                if n != 1 {
++                if n == 0 {
+                     return Err(format!(
+-                        "bad upgrade suffix in card id {name:?}: STS2 cards are single-level, expected +1"
++                        "bad upgrade suffix in card id {name:?}: expected +<positive integer>"
+                     ));
+                 }
+                 (base, n)
+@@ -419,8 +421,21 @@
+         // v0.111.0: the scenario's game build decides the card's values
+         // (GH #793); v0.107.1 keeps the spec values above unchanged.
+         card.normalize_for_version(game_version);
++        if plus_levels > 1 && !card.is_upgradable() {
++            return Err(format!(
++                "bad upgrade suffix in card id {name:?}: card is not upgradable {plus_levels} times"
++            ));
++        }
+         if plus_levels >= 1 && card.is_upgradable() {
+-            card.upgrade_for(game_version);
++            let mut applied = 0u32;
++            while applied < plus_levels && card.upgrade_for(game_version) {
++                applied += 1;
++            }
++            if applied != plus_levels {
++                return Err(format!(
++                    "bad upgrade suffix in card id {name:?}: only {applied} upgrade level(s) supported"
++                ));
++            }
+         }
+         if let Some((id, amount)) = enchant {
+             let _ = sts2_content::enchantments::apply_static_enchantment(&mut card, id, amount);
