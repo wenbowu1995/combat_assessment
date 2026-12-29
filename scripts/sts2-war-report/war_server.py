@@ -85,6 +85,15 @@ def _boss_diag(st, body, reason):
 
 
 class Handler(BaseHTTPRequestHandler):
+    # HTTP/1.1 keep-alive.  BaseHTTPRequestHandler defaults to HTTP/1.0, which
+    # closes the socket after every response; the MOD's static .NET HttpClient
+    # occasionally hit a just-closed socket on the very next request (the boss
+    # check right after /post) and failed with "An error occurred while sending
+    # the request." / HttpIOException ResponseEnded.  Every response goes
+    # through _json(), which sets Content-Length, so HTTP/1.1 framing is sound.
+    protocol_version = "HTTP/1.1"
+    timeout = 60  # idle keep-alive connections are closed instead of leaking threads
+
     def log_message(self, *a):
         pass
 
@@ -384,7 +393,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json(500, {"error": repr(e)})
 
 
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    request_queue_size = 128  # default is 5; more headroom for bursty keep-alive/boss requests
+
+
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
     print("war_server on http://127.0.0.1:%d" % port, flush=True)
-    ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
+    Server(("127.0.0.1", port), Handler).serve_forever()

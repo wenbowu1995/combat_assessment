@@ -33,6 +33,8 @@
 
 **兼容性兜底**：`build_start_wire` 遇到模拟器内容表不认识的遗物/药水/卡牌（例如 2026-12-27 的 `DOWSING_ROD` 寻龙尺——它只是获得时加一张 `DOWSING` 任务卡，卡本身模拟器认识）会**在本次推演中忽略该项并打印一行日志**，而不是让整场预测 500；其余牌/遗物照常模拟。
 
+**8765 必须用 HTTP/1.1**：`Handler` 设了 `protocol_version = "HTTP/1.1"` + `timeout = 60`，`Server.request_queue_size = 128`。`BaseHTTPRequestHandler` 默认 HTTP/1.0（每次响应后断开），MOD 的静态 .NET `HttpClient` 在连续请求（尤其 `/post` 后 3–5 ms 发 `/boss`）时会偶发 `An error occurred while sending the request.` / `HttpIOException: ResponseEnded`，导致该场没有 `boss_checks`（run60 的 f24/f40/f46 即此）。2026-12-29 改成 HTTP/1.1 keep-alive 后，.NET 9 `HttpClient` 实测 3000 次小包体 + 2000 次 43KB 包体 0 失败（原 HTTP/1.0：约 0.1–1% 失败）。所有响应都走 `_json()` 并带 Content-Length，不要绕过它写响应。
+
 **手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`；单局曲线脚本还要 `Pillow`（见 `requirements.txt`）。
 
 `scripts/sts2-war-report/views.sql` 提供 9 个统计视图（导入：`mysql -u warreport -p warreport < scripts/sts2-war-report/views.sql`）：
