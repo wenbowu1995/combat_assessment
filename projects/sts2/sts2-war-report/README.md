@@ -10,7 +10,7 @@
 
 ## 使用
 
-1. 启动：`scripts\sts2-war-report\start-war-report.bat`（依次拉起 8077 自动后端、8078 快速后端、8765 服务）。
+1. 启动：`scripts\sts2-war-report\start-war-report-background.bat`（推荐，隐藏后台；依次拉起 8077 自动后端、8078 快速后端、8765 服务），或旧的 `start-war-report.bat`（保留窗口）。完整安装步骤见仓库根目录的 `INSTALL.md`。
 2. 重启游戏，加载 `mods\WarReport\`。
 3. **地图选节点界面按 F3** 打开面板：
    - 状态行：角色/进阶/幕/层/HP/牌/遗物/药水

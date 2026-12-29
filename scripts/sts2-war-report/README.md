@@ -49,7 +49,7 @@ python scripts\sts2-war-report\war_report.py post <状态.json>
 
 - 战后对照是跟「战前 N 个随机起手」的 MCTS 基准比，**包含牌运**，不是纯操作评分。
   要扣掉牌运（同起手最优 vs 你），需要战斗开始时的状态（V2）。
-- 敌人的确定遭遇来自引擎重建的 generated_rooms；Unknown/事件房不预测。
+- 不读取隐藏的 `generated_rooms` 队列；候选遭遇来自玩家可见规则 + 本工具已打记录（见主 README 的口径说明）。Unknown/事件房不预测。
 - MCTS 会按情况喝药（药水计入资源）；想对比“不喝药”可把状态里的 potions 清空。
 - 只支持标准模式（standard）；Dread/Blitz 不适用。
 - 规则版本 = 状态的 `game_version`（当前 v0.115.0；引擎的 v0.115 支持已可用）。
