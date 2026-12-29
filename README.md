@@ -33,10 +33,19 @@
 
 **兼容性兜底**：`build_start_wire` 遇到模拟器内容表不认识的遗物/药水/卡牌（例如 2026-12-27 的 `DOWSING_ROD` 寻龙尺——它只是获得时加一张 `DOWSING` 任务卡，卡本身模拟器认识）会**在本次推演中忽略该项并打印一行日志**，而不是让整场预测 500；其余牌/遗物照常模拟。
 
-**手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`。
+**手动 F3/刷新候选不记入数据库**。数据库连接读取 `%LOCALAPPDATA%\WarReport\db.json`（`host/port/user/password/database`；也可用 `WARREPORT_DB_*` 环境变量覆盖）。Python 侧需要 `PyMySQL` 与 `cryptography`；单局曲线脚本还要 `Pillow`（见 `requirements.txt`）。
 
-`scripts/sts2-war-report/views.sql` 提供 7 个统计视图（导入：`mysql -u warreport -p warreport < scripts/sts2-war-report/views.sql`）：
-`v_fight_detail`（每场明细，含 win_pct/turns_diff/sl_label/用时）、`v_run_summary`（每局总结）、`v_room_type_stats`（按 Monster/Elite/Boss）、`v_encounter_stats`（按遭遇）、`v_sl_fights`（SL 重打）、`v_boss_checks`（本幕 BOSS 胜率记录）、`v_run_progress`（累计掉血曲线）、`v_analysis_cost`（开战预测按房间类型 + 本幕 BOSS 评估：次数 / 总起手数 / 平均起手）。
+`scripts/sts2-war-report/views.sql` 提供 9 个统计视图（导入：`mysql -u warreport -p warreport < scripts/sts2-war-report/views.sql`）：
+`v_fight_detail`（每场明细，含 win_pct/turns_diff/sl_label/用时）、`v_run_summary`（每局总结）、`v_room_type_stats`（按 Monster/Elite/Boss）、`v_encounter_stats`（按遭遇）、`v_sl_fights`（SL 重打）、`v_boss_checks`（本幕 BOSS 胜率记录）、`v_run_progress`（累计掉血曲线）、`v_analysis_cost`（开战预测按房间类型 + 本幕 BOSS 评估：次数 / 总起手数 / 平均起手）、`v_run_curve`（单局曲线：每场已结算战斗一行，`post_fight`/`boss_entry` 双来源，`curve_win_pct` 优先 `post_fight`、缺失时用 `boss_entry`）。
+
+单局曲线统计图（节点按 `fight_id` 顺序、标签用遭遇/怪物组合名；上=胜率曲线，中=实际掉血+累计，下=掉血百分位）：
+
+```powershell
+# 用 sts2-pycli 的 venv python（已装 PyMySQL + Pillow）；--run 可写 run_id 或 latest
+python scripts\sts2-war-report\war_curve.py --run latest --out-dir artifacts\sts2
+```
+
+输出 `run<N>-curve.png`、`run<N>-curve.csv`（UTF-8 BOM，可直接 Excel 打开）和 `run<N>-curve.json`（视图数据 + 对局 summary）。也可直接查视图：`SELECT * FROM v_run_curve WHERE run_id=59 ORDER BY node_no;`。
 
 ### 在另一台机器上准备 MySQL（8.0+）
 

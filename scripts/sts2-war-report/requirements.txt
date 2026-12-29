@@ -2,3 +2,4 @@
 # Versions are the ones validated on the development machine (Python 3.13).
 PyMySQL==1.2.4
 cryptography==48.0.0
+pillow>=10

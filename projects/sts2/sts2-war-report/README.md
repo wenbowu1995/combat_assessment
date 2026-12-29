@@ -34,7 +34,7 @@
 
 **兼容性兜底**：模拟器内容表不认识的遗物/药水/卡牌（如 `DOWSING_ROD` 寻龙尺）在推演时会被忽略并打印日志，不会让整场预测失败。**只记自动数据；手动 F3/刷新候选不记。** 连接信息读 `%LOCALAPPDATA%\WarReport\db.json`（host/port/user/password/database），Python 需 `PyMySQL`、`cryptography`。
 
-`scripts/sts2-war-report/views.sql` 提供统计视图：`v_fight_detail`、`v_run_summary`、`v_room_type_stats`、`v_encounter_stats`、`v_sl_fights`、`v_boss_checks`、`v_run_progress`（`mysql ... warreport < views.sql` 导入）。
+`scripts/sts2-war-report/views.sql` 提供统计视图：`v_fight_detail`、`v_run_summary`、`v_room_type_stats`、`v_encounter_stats`、`v_sl_fights`、`v_boss_checks`、`v_run_progress`、`v_analysis_cost`、`v_run_curve`（`mysql ... warreport < views.sql` 导入）。单局曲线图用同目录的 `war_curve.py --run <id|latest>` 生成（PNG + Excel 友好的 CSV + JSON）。
 
 ## 规则与口径
 

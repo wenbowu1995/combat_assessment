@@ -157,3 +157,56 @@ SELECT
   COALESCE(SUM(trials), 0) AS total_starts,
   ROUND(AVG(trials), 1) AS avg_starts
 FROM boss_checks;
+
+-- 9) 单局曲线：每场已结算战斗一行，节点按 fight_id 排序（含 SL 场次），
+--    同时保留两套 BOSS 胜率来源，并给出统一的 curve_win_pct：
+--      post_fight  = 本场战斗之后对本幕 BOSS 的评估（boss_checks，30 起手）；
+--      boss_entry  = 本场本身就是 BOSS 战时的开战预测（fights.win_rate，30 起手）；
+--    统一曲线优先 post_fight，缺失（例如刚打完 BOSS 没有术后评估）时才用 boss_entry。
+--    boss_check_win_pct 的 boss_name 是该检查点当时的目标 BOSS，不一定是本场遭遇。
+CREATE OR REPLACE VIEW v_run_curve AS
+SELECT
+  f.run_id,
+  f.fight_id,
+  ROW_NUMBER() OVER (PARTITION BY f.run_id ORDER BY f.fight_id) AS node_no,
+  r.seed,
+  r.character_id,
+  r.ascension,
+  r.outcome,
+  f.act,
+  f.floor,
+  f.room_type,
+  f.encounter_id,
+  f.encounter_name,
+  f.hp_before,
+  f.hp_after,
+  f.actual_damage,
+  f.actual_turns,
+  ROUND(f.actual_turns - f.predicted_turns, 2) AS turns_diff,
+  f.percentile,
+  f.attempt_no,
+  f.is_sl,
+  f.trials AS fight_trials,
+  ROUND(f.win_rate * 100, 1) AS fight_win_pct,
+  f.median_damage,
+  f.p90_damage,
+  CASE WHEN f.room_type = 'Boss' THEN ROUND(f.win_rate * 100, 1) END AS boss_entry_win_pct,
+  b.boss_id,
+  b.boss_name,
+  b.trials AS boss_check_trials,
+  ROUND(b.win_rate * 100, 1) AS boss_check_win_pct,
+  b.checked_at AS boss_checked_at,
+  CASE
+    WHEN b.boss_check_id IS NOT NULL THEN ROUND(b.win_rate * 100, 1)
+    WHEN f.room_type = 'Boss' THEN ROUND(f.win_rate * 100, 1)
+  END AS curve_win_pct,
+  CASE
+    WHEN b.boss_check_id IS NOT NULL THEN 'post_fight'
+    WHEN f.room_type = 'Boss' THEN 'boss_entry'
+  END AS curve_source,
+  f.started_at,
+  f.settled_at
+FROM fights f
+JOIN runs r ON r.run_id = f.run_id
+LEFT JOIN boss_checks b ON b.fight_id = f.fight_id
+WHERE f.settled_at IS NOT NULL;

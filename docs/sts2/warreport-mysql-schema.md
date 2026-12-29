@@ -77,6 +77,7 @@
 - `v_boss_checks`：本幕 BOSS 胜率检查，带 `win_pct`、floor、前一场战斗名
 - `v_run_progress`：每场已结算战斗的累计实际掉血（窗口函数，按 fight_id 排序）
 - `v_analysis_cost`：开战预测按房间类型（Monster/Elite/Boss）+ 本幕 BOSS 评估的次数、总起手数、平均起手数
+- `v_run_curve`：单局曲线——每场已结算战斗一行（`node_no` 按 `fight_id` 排序）。`fight_win_pct` 是本场自动预测；`boss_check_win_pct` + `boss_name` 是战后对本幕 BOSS 的评估（`post_fight`）；`boss_entry_win_pct` 只在 `room_type='Boss'` 时有值（本场开战预测）；`curve_win_pct`/`curve_source` 是统一曲线：优先 `post_fight`，缺失时用 `boss_entry`；另含 `actual_damage`/`actual_turns`/`percentile`/`hp_before`/`hp_after` 等实战字段
 
 用法：`SELECT * FROM v_run_summary;` / `SELECT * FROM v_fight_detail WHERE run_id=1 AND percentile >= 90;`
 
