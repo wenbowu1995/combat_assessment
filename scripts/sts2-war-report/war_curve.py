@@ -229,10 +229,23 @@ def draw_chart(run_id, summary, rows, out_path):
             d.polygon([(x, yy - 9), (x + 9, yy), (x, yy + 9), (x - 9, yy)], fill=RED, outline="white")
         else:
             d.ellipse([x - 6, yy - 6, x + 6, yy + 6], fill=BLUE, outline="white", width=2)
-        if r.get("room_type") == "Boss" and r.get("curve_source") == "post_fight" \
-                and fnum(r.get("boss_entry_win_pct")) is not None:
-            pts = [(x, yy - 11), (x + 11, yy), (x, yy + 11), (x - 11, yy), (x, yy - 11)]
-            d.line(pts, fill=RED, width=3)
+        # The boss's own opening forecast is always drawn at its own value.
+        # When it differs from the unified point (a boss fight that also has a
+        # post-fight check for the NEXT boss, e.g. A10 act 3), draw it as a
+        # separate diamond instead of outlining the unified point.
+        be = fnum(r.get("boss_entry_win_pct"))
+        if r.get("room_type") == "Boss" and r.get("curve_source") != "boss_entry" and be is not None:
+            ybe = y1(be)
+            if abs(be - v) < 1e-6:
+                pts = [(x, yy - 11), (x + 11, yy), (x, yy + 11), (x - 11, yy), (x, yy - 11)]
+                d.line(pts, fill=RED, width=3)
+            else:
+                d.polygon([(x, ybe - 9), (x + 9, ybe), (x, ybe + 9), (x - 9, ybe)],
+                          fill=RED, outline="white")
+                if be < 100.0:
+                    txt2 = fmt_pct(be)
+                    tw2 = d.textlength(txt2, font=font(13, True))
+                    d.text((x - tw2 / 2, ybe + 12), txt2, font=font(13, True), fill=RED)
         if v < 100.0:
             txt = fmt_pct(v)
             tw = d.textlength(txt, font=font(14, True))
