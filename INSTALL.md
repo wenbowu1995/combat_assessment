@@ -116,6 +116,8 @@ cargo build -p sts2-py --profile pyext --features pyo3/extension-module
 # 然后将 target\pyext\sts2_rs.dll 复制为 ..\sts2-pycli\.venv\Lib\site-packages\sts2_rs\sts2_rs.pyd
 ```
 
+> 注意：SpireMentor 的 AI 代打（F7）也会通过 `mods\SpireMentor\SimAdvisor.cmd` 执行 `uv run`。如果源码改动后 uv 需要重建 `sts2_rs` 而本机缺少 MSVC 链接器，AI 代打会在 `%LOCALAPPDATA%\SpireMentor\advisor_stdout.log` 报 `maturin failed` 后退出。要么用上面的 GNU 方式让 uv 重建成功，要么在确认 `.venv` 已装好修复版 `sts2_rs` 后，把该 cmd 的 `uv run` 改成 `uv run --no-sync`（详见 `scripts\sts2-war-report\patches\README.md`）。
+
 > 上游的 `setup.sh` 是 bash 脚本，包含 C# headless/DLL 等额外准备；本项目只依赖 `sts2_rs` 的 MCTS，`uv sync --dev` 生成的 `.venv` 足够。若你要使用上游的 CLI/parity 功能，再按上游 `sts2-pycli/README.md` 跑它的 setup。
 
 ## 步骤 4：安装项目自己的 Python 驱动

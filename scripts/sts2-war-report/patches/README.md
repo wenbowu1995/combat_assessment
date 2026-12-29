@@ -35,3 +35,12 @@ sd = sts2_rs.state_to_dict(cs)  # 黯淡匕首应为 upgrade_level=2, base_damag
 ```
 
 未修补的 C# `RunSimulator` 只用于上游的 parity 测试，WarReport 的自动预测走的是 Rust `sts2_rs` MCTS，因此不依赖它。
+
+## 应用补丁后 AI 代打（SpireMentor advisor）启动失败
+
+SpireMentor 的 AI 代打由 MOD 自动启动 advisor 后端（`mods\SpireMentor\SimAdvisor.cmd` → `uv run python python/realgame_advisor.py --port 9002`）。`uv run` 会按 `sts2-rs` 的源码哈希检查缓存：打上本补丁后源码变了，uv 会重新构建 `sts2_rs`。如果机器上没有 MSVC 的 `link.exe`，这次重建会失败，`%LOCALAPPDATA%\SpireMentor\advisor_stdout.log` 会依次出现 `Building sts2-rs ...`、`maturin failed`、`advisor exited (1)`，游戏里 AI 代打就不会启动（WarReport 的 8077/8078/8765 不受影响）。
+
+处理方式二选一：
+
+- **让重建成功**：用 GNU Rust 目标 + MinGW gcc 完成一次 `uv sync` / `uv run`，使 uv 缓存里存在对应新源码的 wheel；
+- **跳过同步（本机已采用）**：先备份 `mods\SpireMentor\SimAdvisor.cmd`，把里面的 `uv run --no-dev ...` 改成 `uv run --no-sync --no-dev ...`。前提是 `.venv` 里已经装好可用的、修复过的 `sts2_rs`。改后 MOD 重试或手动启动 advisor 即可恢复，`%LOCALAPPDATA%\SpireMentor\advisor_stdout.log` 与 9002 的 ESTABLISHED 连接可确认。
