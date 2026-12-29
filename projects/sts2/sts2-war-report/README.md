@@ -5,7 +5,7 @@
 依赖：
 - SpireMentor MOD（反射调用 `SpireMentor.SimStateCopy.BuildState` 读取当前状态；必须已加载）
 - 本仓库的 `war_server.py`（8765）：候选规则 / 调用推演 / 记录 / 战后对照
-- SpireMentor 工作台后端 **8077**（自动推演，4 个 worker，慢但无感）和 **8078**（手动刷新，12 个 worker，快）
+- SpireMentor 工作台后端 **8077**（自动推演，8 个 worker，慢但无感）和 **8078**（手动刷新 + BOSS 预测，16 个 worker，快）
 - `sts2-pycli` 的 `.venv`（Python 3.13）+ `sts2_rs`
 
 ## 使用

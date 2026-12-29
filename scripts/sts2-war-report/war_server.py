@@ -35,7 +35,8 @@ import war_db as DB  # noqa: E402
 
 TRIALS_FOR = {"Monster": 10, "Elite": 30, "Boss": 50}
 BOSS_TRIALS = max(1, int(os.environ.get("WAR_BOSS_TRIALS", "30")))  # 本幕BOSS评估的起手数（原50，平时降到30）
-FAST_SIM = "http://127.0.0.1:8078"   # manual F3 refresh uses the fast backend; auto stays on 8077 (4 workers)
+FAST_SIM = "http://127.0.0.1:8078"   # manual F3 refresh and boss predictions use the fast backend
+BOSS_BASE = os.environ.get("WAR_BOSS_BASE", FAST_SIM)
 FIGHT_ACTIVE = W.ROOT / "tmp" / "sts2-war-report" / "fight_active.json"
 
 
@@ -140,15 +141,60 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 rt = str(st.get("room_type") or "Monster")
                 trials = int(body.get("trials") or TRIALS_FOR.get(rt, 10))
-                out = W.run_mcts(st, enc, trials)
-                rec = _download(st, enc, trials, out)
-                rec["group_id"] = str(int(time.time() * 1000))
-                rec["node_type"] = rt
+                group_id = str(int(time.time() * 1000))
                 try:
                     names, _ = W._catalog_names_and_pools(st)
                 except Exception:
                     names = {}
-                rec["encounter_display"] = names.get(enc, enc)
+                display = names.get(enc) or W.EVENT_ENCOUNTER_DISPLAY.get(enc, enc)
+                fight_id = None
+                try:
+                    # Reserve the run/fight BEFORE the (sometimes very slow)
+                    # prediction.  A boss 50-start sweep can finish after the
+                    # run's victory; inserting first keeps the fight attached
+                    # to the correct run instead of creating a new run_id.
+                    fight_id = DB.on_fightstart(st, {
+                        "group_id": group_id, "node_type": rt, "encounter": enc,
+                        "encounter_display": display, "trials": 0,
+                    }, {})
+                except Exception:
+                    traceback.print_exc()
+                out = {}
+                pred_error = None
+                try:
+                    sim_base = BOSS_BASE if rt == "Boss" else None
+                    try:
+                        out = W.run_mcts(st, enc, trials, base=sim_base)
+                    except (Exception, SystemExit):
+                        if sim_base is not None:
+                            traceback.print_exc()
+                            out = W.run_mcts(st, enc, trials)
+                        else:
+                            raise
+                    rec = _download(st, enc, trials, out)
+                    if fight_id:
+                        try:
+                            DB.update_fight_prediction(fight_id, rec, out)
+                        except Exception:
+                            traceback.print_exc()
+                except (Exception, SystemExit) as exc:
+                    pred_error = f"{type(exc).__name__}: {exc}"
+                    traceback.print_exc()
+                    try:
+                        rec = _download(st, enc, trials, {})
+                    except Exception:
+                        rs = st.get("run_state") or {}
+                        rec = {"when": time.strftime("%Y-%m-%d %H:%M:%S"), "state_path": None,
+                               "act": st.get("act"), "act_name": st.get("act_name"),
+                               "floor": st.get("floor"), "run_seed": st.get("seed"),
+                               "encounter": enc, "hp_before": int(rs.get("hp") or 0),
+                               "max_hp": int(rs.get("max_hp") or 0),
+                               "trials": 0, "values": []}
+                rec["group_id"] = group_id
+                rec["node_type"] = rt
+                rec["encounter_display"] = display
+                if pred_error:
+                    rec["prediction_error"] = pred_error
                 try:
                     hist = W.load_pending()
                     hist.append({"fought": True, "run_seed": st.get("seed"), "act": st.get("act"),
@@ -160,11 +206,15 @@ class Handler(BaseHTTPRequestHandler):
                     traceback.print_exc()
                 FIGHT_ACTIVE.parent.mkdir(parents=True, exist_ok=True)
                 FIGHT_ACTIVE.write_text(json.dumps(rec, ensure_ascii=False), encoding="utf-8")
-                try:
-                    DB.on_fightstart(st, rec, out)
-                except Exception:
-                    traceback.print_exc()
-                self._json(200, _brief(enc, rec["encounter_display"], out))
+                if not fight_id:
+                    try:
+                        DB.on_fightstart(st, rec, out)
+                    except Exception:
+                        traceback.print_exc()
+                resp = _brief(enc, rec["encounter_display"], out)
+                if pred_error:
+                    resp["error"] = pred_error
+                self._json(200, resp)
                 return
 
             if self.path == "/api/war/auto":
@@ -301,7 +351,11 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(400, {"error": "no run_state"})
                     return
                 try:
-                    br = W.run_mcts(st, bid, BOSS_TRIALS)
+                    try:
+                        br = W.run_mcts(st, bid, BOSS_TRIALS, base=BOSS_BASE)
+                    except (Exception, SystemExit):
+                        traceback.print_exc()
+                        br = W.run_mcts(st, bid, BOSS_TRIALS)
                     try:
                         names, _ = W._catalog_names_and_pools(st)
                     except Exception:

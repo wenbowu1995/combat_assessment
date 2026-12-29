@@ -71,6 +71,8 @@
 - 候选池：当前幕的遭遇池；每幕前 3/2/2 场怪物房从 Weak 池抽，之后从 Normal 池；无放回袋、抽空重装；相邻不重复（目前只排除同名，未接同 tag）。
 - 已打历史：只看**本局种子**的 `fought` 记录（进战斗自动写入）。没记录到的场次候选会偏宽（保守）。
 - MCTS：每步 400 次模拟；`seed 1..N` 是 N 个不同起手；掉血为净值（含 Burning Blood 战后回 6）。
+- 自动记录会在**战斗开始时就先写入 fights 行**，再补上预测值；慢的 BOSS 预测即使在本局结束后才返回，也不会被记到新的 run。预测失败/暂不支持的遭遇仍会留下战斗行（`win_rate` 为空），不会丢掉整场。
+- 事件战斗（历战假人、扭动虫、神秘骑士、假商人等）模拟器场景构建器没有对应 encounter id，会自动用实际怪物列表回退构建；扭动虫的 per-slot 行为可能只是近似。未支持的事件仍会记录战斗，但可能没有胜率。
 - **基准是全知（Clairvoyant）MCTS**：模拟时知道该起手的真实抽牌堆顺序与 RNG（有意如此——作为接近“全知”的强基准，不是公平信息玩家）。因此胜率/掉血比公平信息玩家或 Instinct 更乐观；百分位是相对这个强基准而言。
 - 开局带选择类遗物（如赌徒筹码 Gambling Chip）时，目前按“跳过/不弃牌”处理（预测略保守）。
 - 百分位 = 模拟掉血 < 实际 的比例；**越低越好**；结果含起手牌运，不是纯操作评分。
@@ -123,7 +125,7 @@ dotnet build projects\sts2\sts2-war-report\WarReport.csproj -c Release `
 scripts\sts2-war-report\start-war-report-background.bat
 ```
 
-它会启动：8077 自动后端（4 个 worker，自动记录，慢但后台）、8078 手动快速后端（12 个 worker，F3 刷新）、8765 WarReport 服务。旧的 `start-war-report.bat` 会保留一个命令行窗口，仍可用。停止用 `scripts\sts2-war-report\stop-war-report.bat`。
+它会启动：8077 自动后端（8 个 worker，自动记录，慢但后台）、8078 快速后端（16 个 worker，F3 刷新 + BOSS 预测）、8765 WarReport 服务。旧的 `start-war-report.bat` 会保留一个命令行窗口，仍可用。停止用 `scripts\sts2-war-report\stop-war-report.bat`。
 之后启动游戏（或重启游戏加载新的 WarReport.dll）。
 
 > 所有 HTTP 服务只监听 `127.0.0.1`。

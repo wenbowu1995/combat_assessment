@@ -171,6 +171,28 @@ def on_fightstart(st, rec, out):
         traceback.print_exc()
 
 
+def update_fight_prediction(fight_id, rec, out):
+    """Fill a fight row created at fightstart with its (possibly slow) prediction."""
+    try:
+        if not fight_id or not isinstance(out, dict) or not out:
+            return False
+        conn = _connect()
+        try:
+            cur = conn.cursor()
+            cur.execute(
+                "UPDATE fights SET trials=%s, win_rate=%s, median_damage=%s, p90_damage=%s, "
+                "mean_damage=%s, predicted_turns=%s WHERE fight_id=%s",
+                (int(out.get("n") or rec.get("trials") or 0), out.get("win_rate"),
+                 out.get("median"), out.get("p90"), out.get("mean"), out.get("turns"),
+                 int(fight_id)))
+            return True
+        finally:
+            conn.close()
+    except Exception:
+        traceback.print_exc()
+        return False
+
+
 def end_run(seed, outcome):
     """Mark the latest still-open run as death/victory/abandoned.
 

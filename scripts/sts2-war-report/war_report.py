@@ -39,6 +39,31 @@ NUM_WEAK = {1: 3, 2: 2, 3: 2}
 CHAR = {"IRONCLAD": "Ironclad", "SILENT": "Silent", "DEFECT": "Defect",
         "REGENT": "Regent", "NECROBINDER": "Necrobinder", "THE_FOOL": "The Fool"}
 
+# Event fights are not in the scenario builder's encounter registry.  Give the
+# builder an explicit monster roster, using a harmless normal encounter as the
+# (ignored) placeholder so the builder still runs.  The roster mirrors
+# sts2-content's event combat bridge.
+EVENT_ENCOUNTER_MONSTERS = {
+    "BATTLEWORN_DUMMY_EVENT_ENCOUNTER": ["BattleFriendV1"],
+    "BATTLEWORN_DUMMY_EVENT_V1_ENCOUNTER": ["BattleFriendV1"],
+    "BATTLEWORN_DUMMY_EVENT_V2_ENCOUNTER": ["BattleFriendV2"],
+    "BATTLEWORN_DUMMY_EVENT_V3_ENCOUNTER": ["BattleFriendV3"],
+    "DENSE_VEGETATION_EVENT_ENCOUNTER": ["DenseVegetationWriggler"] * 4,
+    "MYSTERIOUS_KNIGHT_EVENT_ENCOUNTER": ["MysteriousKnight"],
+    "FAKE_MERCHANT_EVENT_ENCOUNTER": ["FakeMerchantMonster"],
+}
+EVENT_ENCOUNTER_DISPLAY = {
+    "BATTLEWORN_DUMMY_EVENT_ENCOUNTER": "历战假人",
+    "BATTLEWORN_DUMMY_EVENT_V1_ENCOUNTER": "历战假人",
+    "BATTLEWORN_DUMMY_EVENT_V2_ENCOUNTER": "历战假人",
+    "BATTLEWORN_DUMMY_EVENT_V3_ENCOUNTER": "历战假人",
+    "DENSE_VEGETATION_EVENT_ENCOUNTER": "扭动虫",
+    "MYSTERIOUS_KNIGHT_EVENT_ENCOUNTER": "神秘骑士",
+    "FAKE_MERCHANT_EVENT_ENCOUNTER": "商人？？？",
+    "PUNCH_OFF_EVENT_ENCOUNTER": "拳击构装体",
+}
+EVENT_ENCOUNTER_PLACEHOLDER = "SEAPUNK_WEAK"
+
 
 def deck_str(c: dict) -> str:
     s = c["id"]
@@ -231,6 +256,16 @@ def build_start_wire(character, encounter, ascension, seed, hp, max_hp, deck, re
     """
     import sts2_rs
 
+    build_encounter = encounter
+    build_monsters = None
+    if encounter in EVENT_ENCOUNTER_MONSTERS:
+        # Use the real event roster but a valid placeholder encounter id; the
+        # scenario builder ignores the placeholder encounter when monsters is
+        # supplied.  DenseVegetation's per-slot spawn args are not preserved
+        # here, so its four wrigglers use their default slot behavior.
+        build_encounter = EVENT_ENCOUNTER_PLACEHOLDER
+        build_monsters = list(EVENT_ENCOUNTER_MONSTERS[encounter])
+
     deck = list(deck)
     relics = list(relics)
     potions = list(potions)
@@ -244,8 +279,8 @@ def build_start_wire(character, encounter, ascension, seed, hp, max_hp, deck, re
         try:
             cs = sts2_rs.build_scenario_state(
                 seed=int(seed), character=character, deck=deck, hp=int(hp), max_hp=int(max_hp),
-                relics=relics, encounter=encounter, ascension=int(ascension),
-                potions=potions, monsters=None, game_version=game_version)
+                relics=relics, encounter=build_encounter, ascension=int(ascension),
+                potions=potions, monsters=build_monsters, game_version=game_version)
             break
         except ValueError as ex:
             msg = str(ex)
@@ -287,7 +322,7 @@ def build_start_wire(character, encounter, ascension, seed, hp, max_hp, deck, re
     return sts2_rs.state_to_dict(cs)
 
 
-def run_mcts(st: dict, enc: str, trials: int):
+def run_mcts(st: dict, enc: str, trials: int, base=None):
 
     rs = st["run_state"]
     deck = [deck_str(c) for c in rs["master_deck"]]
@@ -302,12 +337,12 @@ def run_mcts(st: dict, enc: str, trials: int):
     spec = {"name": f"war-report-{enc}-{trials}", "encounters": [], "ascensions": [], "decks": [],
             "strategies": ["mcts"], "n_seeds": 1, "start_states": starts}
     t0 = time.time()
-    s, res = req("/api/sweeps", spec)
+    s, res = req("/api/sweeps", spec, base=base)
     if s != 200:
         raise SystemExit("submit failed: %s %s" % (s, str(res)[:500]))
     sid = res["sweep_id"]
     for _ in range(600):
-        s, stt = req("/api/sweeps/" + urllib.parse.quote(sid))
+        s, stt = req("/api/sweeps/" + urllib.parse.quote(sid), base=base)
         if s == 200 and stt.get("status") in ("done", "error", "cancelled"):
             break
         time.sleep(2)
@@ -315,7 +350,7 @@ def run_mcts(st: dict, enc: str, trials: int):
         raise SystemExit("sweep timeout: " + sid)
     if stt.get("status") != "done":
         raise SystemExit("sweep failed: %s" % stt)
-    s, results = req("/api/sweeps/" + urllib.parse.quote(sid) + "/results")
+    s, results = req("/api/sweeps/" + urllib.parse.quote(sid) + "/results", base=base)
     if s != 200:
         raise SystemExit("results failed: %s" % str(results)[:300])
     out = agg_results(results)

@@ -4,7 +4,7 @@
 
 ## 后台启动 / 停止（隐藏窗口，推荐）
 
-- 双击 **`start-war-report-background.bat`**：在后台隐藏启动 8077 自动后端（4 workers）、8078 手动后端（12 workers）、8765 WarReport 服务；会短暂显示一个提示窗口，几秒后自动关闭。**之后关闭那个窗口，三个服务仍继续运行。**
+- 双击 **`start-war-report-background.bat`**：在后台隐藏启动 8077 自动后端（8 workers）、8078 快速后端（16 workers，手动刷新 + BOSS 预测）、8765 WarReport 服务；会短暂显示一个提示窗口，几秒后自动关闭。**之后关闭那个窗口，三个服务仍继续运行。**
 - 双击 **`stop-war-report.bat`**：停止 8077 / 8078 / 8765 三个服务（不会动 MySQL84）。
 - 服务日志在 `tmp\sts2-war-report\logs\`（backend-8077/8078 的 out/err、war_server 的 out/err）。
 - 旧的 `start-war-report.bat` 仍可用，但会开着窗口跑服务；关掉那个窗口 8765 会停，所以平时用后台版即可。
