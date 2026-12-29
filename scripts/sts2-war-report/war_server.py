@@ -13,7 +13,7 @@ Endpoints (all local, 127.0.0.1:8765):
                                           backend 8077); writes fight_active.json + fought history
   POST /api/war/post        {state[, hp_now]} -> immediate settlement: actual HP change
                                           + candidate win_rate/median/p90/percentile
-  POST /api/war/boss        {state}    -> this act's boss win rate (50 MCTS deals), separate
+  POST /api/war/boss        {state}    -> this act's boss win rate (30 MCTS deals, fast backend), separate
                                           background request after the settlement is shown
 
 Run with the sts2-pycli venv python (needs simlab + the workbench servers):

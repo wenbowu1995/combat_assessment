@@ -237,11 +237,15 @@ def on_post(prediction_key, hp_now, actual, percentile, actual_turns=None, game_
         conn = _connect()
         try:
             cur = conn.cursor()
-            cur.execute("SELECT fight_id, run_id FROM fights WHERE prediction_key=%s", (key,))
+            cur.execute("SELECT fight_id, run_id, settled_at FROM fights WHERE prediction_key=%s", (key,))
             row = cur.fetchone()
             if not row:
                 return None
             fight_id, run_id = int(row[0]), int(row[1])
+            # A late/duplicate POST must not overwrite a fight that is already
+            # settled (e.g. the final boss finishing after a long prediction).
+            if row[2] is not None:
+                return fight_id
             cur.execute(
                 "UPDATE fights SET settled_at=%s, hp_after=%s, actual_damage=%s, percentile=%s, actual_turns=%s "
                 "WHERE fight_id=%s",
