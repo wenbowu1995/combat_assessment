@@ -9,6 +9,15 @@
 - 服务日志在 `tmp\sts2-war-report\logs\`（backend-8077/8078 的 out/err、war_server 的 out/err）。
 - 旧的 `start-war-report.bat` 仍可用，但会开着窗口跑服务；关掉那个窗口 8765 会停，所以平时用后台版即可。
 
+## 开机 / 登录自启动
+
+- **MySQL84**：Windows 服务，`StartType=Automatic`（开机自启），并已配置失败后 5 / 15 / 60 秒自动重启（`sc.exe qfailure MySQL84` 可查）。不需要额外设置。
+- **WarReport 三件套**（8077 / 8078 / 8765）：是当前用户的交互式后台进程，不是 Windows 服务。已创建登录计划任务 **`WarReport-AutoStart`**（当前用户，`AtLogOn`），登录后以隐藏窗口运行 `start-war-report-background.ps1`；已在监听的端口会跳过。
+  - 查看：`Get-ScheduledTask -TaskName 'WarReport-AutoStart'`
+  - 手动运行：`Start-ScheduledTask -TaskName 'WarReport-AutoStart'`
+  - 删除：`Unregister-ScheduledTask -TaskName 'WarReport-AutoStart' -Confirm:$false`
+  - 未登录 Windows 前不会启动这三件套（游戏本身也要登录后才能玩）；若要求不登录也启动，需要管理员创建 SYSTEM 级启动任务。
+
 ## 服务状态（供 MOD 常驻提示）
 
 `GET http://127.0.0.1:8765/api/war/health` 返回：
