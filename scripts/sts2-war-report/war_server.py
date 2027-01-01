@@ -2,7 +2,8 @@
 """Local HTTP service for the WarReport in-game mod (port 8765).
 
 Endpoints (all local, 127.0.0.1:8765):
-  GET  /api/war/health                 -> {"ok": true}
+  GET  /api/war/health                 -> {"ok": true, "db": bool, "db_error": str|null,
+                                            "sim_auto": bool, "sim_fast": bool}
   POST /api/war/candidates  {state}    -> {"nodes":[... player-visible candidates ...]}
   POST /api/war/simulate    {state, encounter, trials}
                                         -> {win_rate, mean, median, p90, ...}
@@ -23,6 +24,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import sys
 import time
 import traceback
@@ -38,6 +40,16 @@ TRIALS_FOR = {"Monster": 10, "Elite": 30, "Boss": BOSS_TRIALS}
 FAST_SIM = "http://127.0.0.1:8078"   # manual F3 refresh and boss predictions use the fast backend
 BOSS_BASE = os.environ.get("WAR_BOSS_BASE", FAST_SIM)
 FIGHT_ACTIVE = W.ROOT / "tmp" / "sts2-war-report" / "fight_active.json"
+
+
+def _port_open(url, timeout=0.4):
+    """True when the workbench port in a http://127.0.0.1:NNNN base answers."""
+    try:
+        port = int(str(url).rsplit(":", 1)[-1].strip("/"))
+        with socket.create_connection(("127.0.0.1", port), timeout=timeout):
+            return True
+    except Exception:
+        return False
 
 
 def _download(st, enc, trials, out):
@@ -110,7 +122,11 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/api/war/health":
-            self._json(200, {"ok": True})
+            # ok stays true as long as this API answers. db / sim_* tell the
+            # in-game MOD whether results can actually be stored or predicted.
+            db_ok, db_err = DB.ping()
+            self._json(200, {"ok": True, "db": bool(db_ok), "db_error": db_err,
+                             "sim_auto": _port_open(W.BASE), "sim_fast": _port_open(FAST_SIM)})
         else:
             self._json(404, {"error": "not found"})
 

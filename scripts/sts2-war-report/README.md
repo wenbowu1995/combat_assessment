@@ -9,6 +9,35 @@
 - 服务日志在 `tmp\sts2-war-report\logs\`（backend-8077/8078 的 out/err、war_server 的 out/err）。
 - 旧的 `start-war-report.bat` 仍可用，但会开着窗口跑服务；关掉那个窗口 8765 会停，所以平时用后台版即可。
 
+## 服务状态（供 MOD 常驻提示）
+
+`GET http://127.0.0.1:8765/api/war/health` 返回：
+
+```json
+{"ok": true, "db": false, "db_error": "OperationalError: ...", "sim_auto": true, "sim_fast": true}
+```
+
+- `ok`：8765 能应答（恒为 true）。
+- `db`：`SELECT 1` 能否连上 MySQL；`db_error` 是失败原因（最多 300 字），供排查。
+- `sim_auto` / `sim_fast`：8077 / 8078 的端口是否在监听。
+
+MOD 每 5 秒探测一次，在游戏画面顶部常驻显示“服务未启动 / MySQL 未启动 / 推演后端未启动”，正常时隐藏。MySQL 连接统一加了 2 秒连接超时，数据库挂掉时状态检查不会拖住游戏。
+
+## 恢复未入库对局
+
+数据库或 8765 停掉期间打完的对局，可以用 `recover_unsaved.py` 从本机日志/存档恢复（`pending.json` 的每次开战记录 + MCTS sweep 目录的 `rows.jsonl` + SpireMentor 快照索引 + 游戏自己的 `history/<run>.run`；后者包含死亡那场与致命战的回合数）。先出计划、再导入：
+
+```
+python scripts\sts2-war-report\recover_unsaved.py plan  --out tmp\recovery\plan.json
+python scripts\sts2-war-report\recover_unsaved.py apply --plan tmp\recovery\plan.json
+```
+
+- 连接设置同 war_db（`%LOCALAPPDATA%\WarReport\db.json` 或 `WARREPORT_DB_*` 环境变量）。
+- 只扫描“数据库已有最后一局开始前 5 分钟之后”的快照；已入库的 run 会自动跳过。
+- 同一计划重复 apply 会自动跳过已存在的 `prediction_key`，可安全重跑。
+- 会把 SL/中途退出的未完成尝试按原始 `attempt_no/is_sl/retry_of_fight_id` 顺序插入（不覆盖已结算记录）。
+- 不恢复 `fight_cards/fight_relics/fight_potions` 和 `boss_checks`；这两类需要另外从快照/BOSS 评估目录补齐。
+
 ## 用法
 
 用 sts2-pycli 的 venv Python（`tools\spire-mentor\sts2-pycli\.venv\Scripts\python.exe`），

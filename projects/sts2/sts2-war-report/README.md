@@ -22,6 +22,18 @@
    - 游戏结束画面（`advice_for=game_over`）的 state 没有 `run_state`，MOD 会直接从游戏读取玩家当前 HP（死亡=0，通关=剩余 HP）并随请求发送 `hp_now`；死亡时按 HP 归零结算。
 6. 其他界面打开面板会提示“请在地图选节点界面按 F3”。
 
+## 服务状态提示（常驻，无需打开 F3）
+
+MOD 每 5 秒请求 `GET http://127.0.0.1:8765/api/war/health`，屏幕顶部显示一条带描边的警告；一切正常时隐藏：
+
+| 情况 | 屏幕提示 |
+|---|---|
+| 8765 服务未启动/超时 | `WarReport 服务未启动（8765）：本局战损与预测不会保存` |
+| 8765 正常但 `db=false` | `MySQL 未启动：本局战损不会保存（请启动 MySQL84 服务）` |
+| 8077/8078 有未监听的 | `推演后端未启动（8077 自动 / 8078 快速）：预测可能失败` |
+
+`/api/war/health` 返回 `{"ok": true, "db": bool, "db_error": 文本或 null, "sim_auto": bool, "sim_fast": bool}`。`ok` 只表示 8765 能应答；战损能否真正写入看 `db`。MySQL84 服务启动后下一轮探测（≤5 秒）警告会自动消失，无需重启游戏或服务。旧版服务端没有 `db`/`sim_*` 字段时，MOD 只把 `ok` 当作服务可用，不会误报数据库状态。
+
 ## 数据记录（MySQL，自动数据）
 
 自动战斗数据写入 MySQL 数据库 `warreport`，表结构见 `scripts/sts2-war-report/schema.sql`（表和列都带中文 COMMENT，可直接在客户端看到中文名）：
@@ -51,6 +63,7 @@
 - `projects/sts2/sts2-war-report/WarReport.json` — MOD manifest
 - `scripts/sts2-war-report/war_report.py` — 候选规则、MCTS 调用、起手构建（含 pending-choice 修复）
 - `scripts/sts2-war-report/war_server.py` — 8765 HTTP 服务
+- `scripts/sts2-war-report/recover_unsaved.py` — 数据库停掉期间未入库对局的恢复脚本（见该目录 README）
 - `scripts/sts2-war-report/start-war-report.bat` / `start-workbench-fast.ps1` — 启动脚本
 - `docs/sts2/war-report-ui-text.md` — 界面文案（可润色）
 

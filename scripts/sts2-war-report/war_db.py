@@ -46,11 +46,28 @@ def _cfg():
     return cfg
 
 
-def _connect():
+def _connect(connect_timeout=2):
     c = _cfg()
     return pymysql.connect(host=str(c["host"]), port=int(c["port"]), user=str(c["user"]),
                            password=str(c["password"]), database=str(c["database"]),
-                           charset=str(c.get("charset", "utf8mb4")), autocommit=True)
+                           charset=str(c.get("charset", "utf8mb4")), autocommit=True,
+                           connect_timeout=connect_timeout)
+
+
+def ping(connect_timeout=2):
+    """(db_ok, error_text) for the in-game status banner; never raises."""
+    try:
+        conn = _connect(connect_timeout)
+        try:
+            cur = conn.cursor()
+            cur.execute("SELECT 1")
+            cur.fetchone()
+        finally:
+            conn.close()
+        return True, None
+    except Exception as e:
+        msg = "%s: %s" % (type(e).__name__, e)
+        return False, msg[:300]
 
 
 def _now():

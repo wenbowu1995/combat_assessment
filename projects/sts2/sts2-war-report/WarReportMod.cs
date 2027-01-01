@@ -50,6 +50,14 @@ namespace WarReport
         private static Vector2 _dragPressPos;
         private static Vector2 _dragOffset;
         private static readonly System.Net.Http.HttpClient Http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(240) };
+        // --- service health: game-wide banner, independent of the F3 panel ---
+        private static readonly System.Net.Http.HttpClient HealthHttp = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+        private static Label _healthBanner;
+        private static volatile bool _healthInFlight;
+        private static volatile bool _healthDone;
+        private static volatile string _healthText = "";
+        private static string _healthShown = "";
+        private static ulong _healthNextMs;
 
         public static void ModLoaded()
         {
@@ -138,6 +146,31 @@ namespace WarReport
             _panel.AddChild(vb);
             _layer.AddChild(_panel);
 
+            // Always-on status banner.  It is a sibling of the F3 panel, so a
+            // missing API / MySQL / workbench backend is visible without
+            // opening F3.  PollHealth() turns it off again when all is well.
+            _healthBanner = new Label
+            {
+                Name = "WarReportHealthBanner",
+                Text = "",
+                Visible = false,
+                MouseFilter = Control.MouseFilterEnum.Ignore,
+                HorizontalAlignment = Godot.HorizontalAlignment.Center,
+            };
+            _healthBanner.AnchorLeft = 0f;
+            _healthBanner.AnchorRight = 1f;
+            _healthBanner.AnchorTop = 0f;
+            _healthBanner.AnchorBottom = 0f;
+            _healthBanner.OffsetLeft = 0f;
+            _healthBanner.OffsetRight = 0f;
+            _healthBanner.OffsetTop = 8f;
+            _healthBanner.OffsetBottom = 0f;
+            _healthBanner.AddThemeFontSizeOverride("font_size", 16);
+            _healthBanner.AddThemeColorOverride("font_color", new Color(1f, 0.52f, 0.36f));
+            _healthBanner.AddThemeColorOverride("font_outline_color", new Color(0f, 0f, 0f, 0.90f));
+            _healthBanner.AddThemeConstantOverride("outline_size", 5);
+            _layer.AddChild(_healthBanner);
+
             var timer = new Godot.Timer { WaitTime = 0.15, Autostart = true, OneShot = false };
             timer.Timeout += OnTick;
             _layer.AddChild(timer);
@@ -167,6 +200,7 @@ namespace WarReport
             ulong now = Time.GetTicksMsec();
             if (now - _lastPollMs < 500) return;
             _lastPollMs = now;
+            PollHealth(now);
             try { PollAuto(); }
             catch (Exception ex) { Log.Info("[WarReport] poll: " + ex.Message); }
         }
@@ -343,9 +377,68 @@ namespace WarReport
         private static volatile string _bossText;
         private static string _bossErr;
 
+        /// <summary>Background poll of /api/war/health every 5 seconds.  The
+        /// banner reports 8765 down, MySQL (db=false) down, or 8077/8078 down;
+        /// it hides again when everything answers.  Never blocks the game.</summary>
+        private static void PollHealth(ulong now)
+        {
+            if (_healthInFlight || now < _healthNextMs) return;
+            _healthNextMs = now + 5000;
+            _healthInFlight = true;
+            Task.Run(async () =>
+            {
+                string text = "";
+                try
+                {
+                    using var resp = await HealthHttp.GetAsync(Service + "/api/war/health").ConfigureAwait(false);
+                    string body = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+                    if (!resp.IsSuccessStatusCode)
+                    {
+                        text = "WarReport 服务异常（8765）：战损可能无法保存";
+                    }
+                    else
+                    {
+                        using var d = JsonDocument.Parse(body);
+                        var r = d.RootElement;
+                        bool ok = !r.TryGetProperty("ok", out var okp) || okp.ValueKind != JsonValueKind.False;
+                        bool dbKnown = r.TryGetProperty("db", out var dbp)
+                            && (dbp.ValueKind == JsonValueKind.True || dbp.ValueKind == JsonValueKind.False);
+                        bool db = dbKnown && dbp.GetBoolean();
+                        bool simAutoKnown = r.TryGetProperty("sim_auto", out var sap);
+                        bool simFastKnown = r.TryGetProperty("sim_fast", out var sfp);
+                        bool simKnown = simAutoKnown && simFastKnown;
+                        bool simAuto = simAutoKnown && sap.ValueKind == JsonValueKind.True;
+                        bool simFast = simFastKnown && sfp.ValueKind == JsonValueKind.True;
+                        if (!ok) text = "WarReport 服务异常（8765）：战损可能无法保存";
+                        else if (dbKnown && !db) text = "MySQL 未启动：本局战损不会保存（请启动 MySQL84 服务）";
+                        else if (simKnown && (!simAuto || !simFast)) text = "推演后端未启动（8077 自动 / 8078 快速）：预测可能失败";
+                    }
+                }
+                catch (Exception)
+                {
+                    text = "WarReport 服务未启动（8765）：本局战损与预测不会保存";
+                }
+                _healthText = text;
+                _healthDone = true;
+                _healthInFlight = false;
+            });
+        }
+
         /// <summary>Main thread: apply results the background tasks finished.</summary>
         private static void ApplyAsync()
         {
+            if (_healthDone)
+            {
+                _healthDone = false;
+                string htext = _healthText ?? "";
+                if (_healthBanner != null && _healthShown != htext)
+                {
+                    _healthShown = htext;
+                    _healthBanner.Text = htext;
+                    _healthBanner.Visible = htext.Length > 0;
+                    if (htext.Length > 0) Log.Info("[WarReport] health: " + htext);
+                }
+            }
             if (_autoDone)
             {
                 _autoDone = false;
